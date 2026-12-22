@@ -1,0 +1,13 @@
+build/
+bin/
+.igni-comments.json
+site/stonebreak.wasm
+site/ignite_host.js
+site/shaders/
+node_modules/
+dist/
+out/
+.tmp/
+*.tmp
+*.log
+.DS_Store

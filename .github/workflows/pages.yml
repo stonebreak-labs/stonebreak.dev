@@ -1,0 +1,89 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+env:
+  # Pinned to the stonebreak-labs/ignite-ui v0.1.2 release tag
+  IGNITE_UI_REF: v0.1.2
+  WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
+
+jobs:
+  build:
+    name: Build Freestanding WASM Site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout stonebreak.dev
+        uses: actions/checkout@v4
+
+      - name: Checkout stonebreak-labs/ignite-ui (${{ env.IGNITE_UI_REF }})
+        uses: actions/checkout@v4
+        with:
+          repository: stonebreak-labs/ignite-ui
+          ref: ${{ env.IGNITE_UI_REF }}
+          path: ignite-ui
+
+      - name: Install freestanding wasm32 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang lld binaryen
+
+      - name: Build Ignite UI wasm32 objects & embed tool
+        run: |
+          make -C ignite-ui -j$(nproc) WASM_LD=wasm-ld \
+            bin/iui-embed-str \
+            build/wasm/wasm_libc.o \
+            build/wasm/wasm_core_unity.o \
+            build/wasm/wasm_backend.o
+
+      - name: Build site/ freestanding WebAssembly bundle
+        run: |
+          make -j$(nproc) IGNITE_UI_DIR=ignite-ui WASM_LD=wasm-ld wasm
+
+      - name: Verify Pages artifacts & custom domain files
+        run: |
+          test -s site/CNAME
+          test "$(tr -d '[:space:]' < site/CNAME)" = "stonebreak.dev"
+          test -f site/.nojekyll
+          test -s site/index.html
+          test -s site/stonebreak.wasm
+          test -s site/ignite_host.js
+          test -s site/og-image.png
+          test -d site/shaders/webgpu
+          test -d site/shaders/webgl2
+          WASM_BYTES=$(stat -c%s site/stonebreak.wasm)
+          echo "site/stonebreak.wasm: ${WASM_BYTES} bytes (budget <= ${WASM_MAX_BYTES} bytes / 420 KiB)"
+          ls -lh site/stonebreak.wasm site/ignite_host.js site/og-image.png
+          test "${WASM_BYTES}" -le "${WASM_MAX_BYTES}"
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "site"
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

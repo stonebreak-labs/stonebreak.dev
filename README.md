@@ -1,0 +1,111 @@
+<div align="center">
+
+# stonebreak.dev
+
+**Homepage for [Stonebreak Labs](https://stonebreak.dev), built in C11 on [Ignite UI](https://ignite-ui.dev).**  
+One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a freestanding WebAssembly build (WebGPU / WebGL2), with a real-time 3D SDF raymarcher.
+
+*By [Stonebreak Labs](https://github.com/stonebreak-labs)*
+
+[![ISO C11](https://img.shields.io/badge/ISO_C11-pure_app-00a3d9?style=flat-square)](#layout)
+[![Platforms](https://img.shields.io/badge/Wayland%2BVulkan_%7C_WebGPU_%7C_WebGL2-272a2f?style=flat-square)](#layout)
+[![CI](https://github.com/stonebreak-labs/stonebreak.dev/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/stonebreak-labs/stonebreak.dev/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/MIT-2ea043?style=flat-square)](LICENSE)
+
+**[stonebreak.dev](https://stonebreak.dev)** · **[Ignite UI](https://ignite-ui.dev)** · **[Quick Start](#quick-start)** · **[Testing](#testing)** · **[Layout](#layout)**
+
+<img src="site/og-image.png" alt="Stonebreak Labs 3D raymarched crest over a dark basalt monolith and molten lava basin" width="100%" />
+
+*Drag to orbit, double-click to reset, or open the Shader Studio drawer to edit and recompile the 3D shader live.*
+
+</div>
+
+## Overview
+
+`stonebreak.dev` is a single-page C11 app using [Ignite UI](https://ignite-ui.dev) directly, with no JS framework, no bundler, and no hero video. The same `src/` code builds as a native Wayland + Vulkan desktop app and as a freestanding `wasm32` (`-nostdlib`) page for GitHub Pages.
+
+- **3D SDF raymarcher (`shaders/`):** Written in parallel for Vulkan SPIR-V, WebGPU WGSL, and WebGL2 GLSL ES 3.00. Renders the fractured basalt monolith (ridged FBM rock normal detail, GGX specular, subsurface crack glow), blackbody magma (`950K` to `3200K`) lighting the surrounding stone, refractive glacial ice (`IOR 1.31` Fresnel + Beer-Lambert absorption), grid-tiled embers, AgX tone mapping, and blue-noise dithering.
+- **Interactive controls:** 360° click-drag orbit with momentum, intro replay, a live Shader Studio drawer that compiles edited GLSL/WGSL in place, `Ctrl+K` Command Palette, and `Ctrl+Shift+I` Element Inspector.
+- **Runtime scaling & accessibility:** Animation transforms are computed once per frame in C11 and packed into 96 uniform floats. Dynamic resolution scaling steps down below 30 FPS on weaker GPUs, and `prefers-reduced-motion` or software renderers jump straight to the settled static frame.
+
+<a id="quick-start"></a>
+## Quick Start
+
+Builds against a sibling checkout of [`stonebreak-labs/ignite-ui`](https://github.com/stonebreak-labs/ignite-ui) (set `IGNITE_UI_DIR=/path/to/ignite-ui` to override).
+
+### Prerequisites (Linux)
+
+```bash
+# Arch Linux
+sudo pacman -S base-devel clang lld shaderc pkgconf wayland wayland-protocols \
+  vulkan-headers vulkan-icd-loader libxkbcommon freetype2 harfbuzz fontconfig libpng
+
+# Ubuntu / Debian
+sudo apt install build-essential clang lld glslc pkg-config libwayland-dev \
+  libwayland-bin wayland-protocols libvulkan-dev libxkbcommon-dev \
+  libfreetype-dev libharfbuzz-dev libfontconfig-dev libpng-dev mesa-vulkan-drivers
+
+# Fedora
+sudo dnf install gcc clang lld glslc make pkgconf-pkg-config wayland-devel \
+  wayland-protocols-devel vulkan-headers vulkan-loader-devel libxkbcommon-devel \
+  freetype-devel harfbuzz-devel fontconfig-devel libpng-devel
+```
+
+*Optional: install `wasm-opt` (Binaryen) for `-Oz` WASM post-processing locally. CI and Pages runs use it automatically.*
+
+### Build & Run
+
+```bash
+# 1. Clone both repos side-by-side
+git clone https://github.com/stonebreak-labs/ignite-ui.git
+git clone https://github.com/stonebreak-labs/stonebreak.dev.git
+
+# 2. Build Ignite UI libs, CLI tools, and wasm32 objects
+make -C ignite-ui -j$(nproc) \
+  build/libigniteui_core.a build/libigniteui_native.a \
+  bin/igni bin/iui-embed-str \
+  build/wasm/wasm_libc.o build/wasm/wasm_core_unity.o build/wasm/wasm_backend.o
+
+# 3. Build stonebreak.dev (native binary, hot-reload .so, and site/stonebreak.wasm)
+cd stonebreak.dev
+make -j$(nproc) all
+
+# 4. Run natively
+./bin/stonebreak-dev
+```
+
+To serve the WebAssembly build locally:
+
+```bash
+python3 -m http.server 8080 -d site
+```
+
+<a id="testing"></a>
+## Workbench & Testing
+
+Development and verification use Ignite UI's `igni` CLI (no Node or Playwright):
+
+```bash
+# Hot-reload workbench (watches src/ and shaders/)
+make workbench
+
+# Static lint, 36-case viewport/DPI/font WCAG matrix, and headless audit
+make lint verify audit
+
+# Native Vulkan vs. Chromium/Gecko geometry, zoom-out DPR, and pixel parity check
+make verify-parity
+```
+
+<a id="layout"></a>
+## Layout
+
+- **`src/`** — C11 app (`main.c`, `stonebreak_scene.h`, `stonebreak_shader.h`, `stonebreak_compiler.h`, `stonebreak_mod.c`).
+- **`shaders/`** — 3D SDF shaders for Vulkan (`stonebreak_hero.frag`), WebGPU (`stonebreak_hero.wgsl`), and WebGL2 (`stonebreak_hero_webgl2.frag`).
+- **`site/`** — Static web shell (`index.html`, `og-image.png`, `CNAME`, `.nojekyll`). Generated `.wasm`, host JS, and shader copies are gitignored and rebuilt by CI/Pages.
+- **`.github/workflows/`** — CI (`ci.yml`), GitHub Pages (`pages.yml`), and release builds (`release.yml`).
+
+See [AGENTS.md](AGENTS.md) for engineering guardrails.
+
+## License
+
+MIT License. Copyright © 2026 Stonebreak Labs. See [LICENSE](LICENSE).

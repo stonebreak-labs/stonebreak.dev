@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned to the stonebreak-labs/ignite-ui v0.1.2 release tag
+  IGNITE_UI_REF: v0.1.2
+  WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
+
+jobs:
+  build-and-verify:
+    name: Build, Lint, Verify & Freestanding WASM (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout stonebreak.dev
+        uses: actions/checkout@v4
+
+      - name: Checkout stonebreak-labs/ignite-ui (${{ env.IGNITE_UI_REF }})
+        uses: actions/checkout@v4
+        with:
+          repository: stonebreak-labs/ignite-ui
+          ref: ${{ env.IGNITE_UI_REF }}
+          path: ignite-ui
+
+      - name: Install native Linux, Vulkan (lavapipe) & freestanding wasm32 deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang lld binaryen glslc pkg-config \
+            libwayland-dev libwayland-bin wayland-protocols \
+            libxkbcommon-dev libvulkan-dev \
+            libfreetype-dev libharfbuzz-dev libfontconfig-dev libpng-dev \
+            mesa-vulkan-drivers
+
+      - name: Build Ignite UI core, native backend, tools & wasm32 objects
+        run: |
+          make -C ignite-ui -j$(nproc) WASM_LD=wasm-ld \
+            build/libigniteui_core.a \
+            build/libigniteui_native.a \
+            bin/igni \
+            bin/iui-embed-str \
+            build/wasm/wasm_libc.o \
+            build/wasm/wasm_core_unity.o \
+            build/wasm/wasm_backend.o
+
+      - name: Build native, Workbench module & freestanding WASM + lint & verify
+        run: |
+          make -j$(nproc) IGNITE_UI_DIR=ignite-ui WASM_LD=wasm-ld all
+          make IGNITE_UI_DIR=ignite-ui lint verify
+
+      - name: Verify WASM payload budget & static site assets
+        run: |
+          test -s site/stonebreak.wasm
+          test -s site/ignite_host.js
+          test -s site/index.html
+          test -s site/CNAME
+          test -f site/.nojekyll
+          test -s site/og-image.png
+          test "$(tr -d '[:space:]' < site/CNAME)" = "stonebreak.dev"
+          WASM_BYTES=$(stat -c%s site/stonebreak.wasm)
+          echo "site/stonebreak.wasm: ${WASM_BYTES} bytes (budget <= ${WASM_MAX_BYTES} bytes / 420 KiB)"
+          ls -lh site/stonebreak.wasm site/ignite_host.js site/og-image.png
+          test "${WASM_BYTES}" -le "${WASM_MAX_BYTES}"
+
+      - name: Verify native-vs-browser parity (pure C11 igni verify --wasm, if Chromium is available)
+        run: |
+          if command -v chromium >/dev/null 2>&1 || command -v google-chrome >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
+            make IGNITE_UI_DIR=ignite-ui verify-parity
+          else
+            echo "Skipping make verify-parity (Chromium not installed on runner)"
+          fi
+
+  native-arm64:
+    name: Native Linux & Verify (arm64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout stonebreak.dev
+        uses: actions/checkout@v4
+
+      - name: Checkout stonebreak-labs/ignite-ui (${{ env.IGNITE_UI_REF }})
+        uses: actions/checkout@v4
+        with:
+          repository: stonebreak-labs/ignite-ui
+          ref: ${{ env.IGNITE_UI_REF }}
+          path: ignite-ui
+
+      - name: Install native Linux & Vulkan (lavapipe) deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential glslc pkg-config \
+            libwayland-dev libwayland-bin wayland-protocols \
+            libxkbcommon-dev libvulkan-dev \
+            libfreetype-dev libharfbuzz-dev libfontconfig-dev libpng-dev \
+            mesa-vulkan-drivers
+
+      - name: Build Ignite UI native libs & tools (arm64)
+        run: |
+          make -C ignite-ui -j$(nproc) \
+            build/libigniteui_core.a \
+            build/libigniteui_native.a \
+            bin/igni \
+            bin/iui-embed-str
+
+      - name: Build native stonebreak-dev, Workbench module & verify (arm64)
+        run: |
+          make -j$(nproc) IGNITE_UI_DIR=ignite-ui native mod
+          make IGNITE_UI_DIR=ignite-ui lint verify
+          file bin/stonebreak-dev
+          ls -lh bin/stonebreak-dev
