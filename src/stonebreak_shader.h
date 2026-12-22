@@ -1,7 +1,7 @@
 #ifndef STONEBREAK_SHADER_H
 #define STONEBREAK_SHADER_H
 
-#include <igniteui/igniteui.h>
+#include <igni/igni.h>
 #include <math.h>
 #include <string.h>
 
@@ -68,8 +68,8 @@ static inline float sb_ease_in_pow(float t, float p) {
     return powf(sb_clampf(t, 0.0f, 1.0f), p);
 }
 
-static inline iui_shader_t sb_hero_shader_register(iui_ctx_t *ctx) {
-    iui_shader_desc_t desc = {
+static inline ig_shader_t sb_hero_shader_register(ig_ctx_t *ctx) {
+    ig_shader_desc_t desc = {
         .name             = SB_HERO_SHADER_NAME,
 #ifdef __wasm__
         .spirv_words      = NULL,
@@ -83,34 +83,34 @@ static inline iui_shader_t sb_hero_shader_register(iui_ctx_t *ctx) {
         .glsl_es300_src   = NULL,
 #endif
     };
-    return iui_shader_register(ctx, &desc);
+    return ig_shader_register(ctx, &desc);
 }
 
 #ifndef __wasm__
-static inline iui_shader_t sb_hero_shader_apply_spirv(iui_ctx_t *ctx,
+static inline ig_shader_t sb_hero_shader_apply_spirv(ig_ctx_t *ctx,
                                                       const uint32_t *words,
                                                       uint32_t word_count) {
-    iui_shader_desc_t desc = {
+    ig_shader_desc_t desc = {
         .name             = SB_HERO_SHADER_NAME,
         .spirv_words      = words,
         .spirv_word_count = word_count,
         .wgsl_src         = NULL,
         .glsl_es300_src   = NULL,
     };
-    return iui_shader_register(ctx, &desc);
+    return ig_shader_register(ctx, &desc);
 }
 #else
-static inline iui_shader_t sb_hero_shader_apply_web(iui_ctx_t *ctx,
+static inline ig_shader_t sb_hero_shader_apply_web(ig_ctx_t *ctx,
                                                     const char *wgsl_src,
                                                     const char *glsl_es300_src) {
-    iui_shader_desc_t desc = {
+    ig_shader_desc_t desc = {
         .name             = SB_HERO_SHADER_NAME,
         .spirv_words      = NULL,
         .spirv_word_count = 0u,
         .wgsl_src         = wgsl_src ? wgsl_src : k_stonebreak_hero_wgsl,
         .glsl_es300_src   = glsl_es300_src ? glsl_es300_src : k_stonebreak_hero_webgl2,
     };
-    return iui_shader_register(ctx, &desc);
+    return ig_shader_register(ctx, &desc);
 }
 #endif
 
@@ -119,9 +119,9 @@ static inline iui_shader_t sb_hero_shader_apply_web(iui_ctx_t *ctx,
  * Pure C11 computes all rigid-body basalt transforms once per frame so the fragment
  * shader performs zero per-pixel physics math.
  */
-static inline void sb_sim_pack_params(const iui_ctx_t *ctx, sb_sim_t *sim,
-                                      float out_params[IUI_SHADER_MAX_PARAMS]) {
-    memset(out_params, 0, sizeof(float) * IUI_SHADER_MAX_PARAMS);
+static inline void sb_sim_pack_params(const ig_ctx_t *ctx, sb_sim_t *sim,
+                                      float out_params[IG_SHADER_MAX_PARAMS]) {
+    memset(out_params, 0, sizeof(float) * IG_SHADER_MAX_PARAMS);
     float t = (float)sim->sim_time;
 
     /* 1. Explosive Thunderbolt Descent of Twin Crest (0.48s -> 0.98s) + Impact Plunge Recoil */
@@ -178,10 +178,10 @@ static inline void sb_sim_pack_params(const iui_ctx_t *ctx, sb_sim_t *sim,
     float hero_x_sh  = sim->hero_x_sh * (1.0f - narrow);
 
     /* 5. Runtime GPU Capability Tiering (derived from hardware, never single-machine constants) */
-    iui_gpu_tier_t tier = ctx ? iui_ctx_gpu_tier(ctx) : IUI_GPU_TIER_FULL;
+    ig_gpu_tier_t tier = ctx ? ig_ctx_gpu_tier(ctx) : IG_GPU_TIER_FULL;
     float gpu_tier_f = (float)tier;
-    float max_steps  = (tier == IUI_GPU_TIER_FULL) ? 34.0f
-                     : (tier == IUI_GPU_TIER_LOW_POWER) ? 26.0f : 18.0f;
+    float max_steps  = (tier == IG_GPU_TIER_FULL) ? 34.0f
+                     : (tier == IG_GPU_TIER_LOW_POWER) ? 26.0f : 18.0f;
 
     /* u_params[0]: (sim_time, shatter_t, crest_y, ui_reveal) */
     out_params[0] = t;

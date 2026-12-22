@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Pinned to the stonebreak-labs/ignite-ui v0.1.2 release tag
-  IGNITE_UI_REF: v0.1.2
+  # Pinned to the upcoming stonebreak-labs/igni v0.1.3 release tag
+  IGNI_REF: v0.2.0
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
 jobs:
@@ -37,12 +37,12 @@ jobs:
       - name: Checkout stonebreak.dev
         uses: actions/checkout@v4
 
-      - name: Checkout stonebreak-labs/ignite-ui (${{ env.IGNITE_UI_REF }})
+      - name: Checkout stonebreak-labs/igni (${{ env.IGNI_REF }})
         uses: actions/checkout@v4
         with:
-          repository: stonebreak-labs/ignite-ui
-          ref: ${{ env.IGNITE_UI_REF }}
-          path: ignite-ui
+          repository: stonebreak-labs/igni
+          ref: ${{ env.IGNI_REF }}
+          path: igni
 
       - name: Resolve release metadata
         id: meta
@@ -70,10 +70,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential clang lld binaryen brotli gzip
 
-      - name: Build Ignite UI wasm32 objects & embed tool
+      - name: Build Igni wasm32 objects & embed tool
         run: |
-          make -C ignite-ui -j$(nproc) WASM_LD=wasm-ld \
-            bin/iui-embed-str \
+          make -C igni -j$(nproc) WASM_LD=wasm-ld \
+            bin/ig-embed-str \
             build/wasm/wasm_libc.o \
             build/wasm/wasm_core_unity.o \
             build/wasm/wasm_backend.o
@@ -81,14 +81,14 @@ jobs:
       - name: Build & verify freestanding WASM site bundle
         run: |
           VER="${{ steps.meta.outputs.version }}"
-          make -j$(nproc) IGNITE_UI_DIR=ignite-ui WASM_LD=wasm-ld wasm
+          make -j$(nproc) IGNI_DIR=igni WASM_LD=wasm-ld wasm
 
           test -s site/CNAME
           test "$(tr -d '[:space:]' < site/CNAME)" = "stonebreak.dev"
           test -f site/.nojekyll
           test -s site/index.html
           test -s site/stonebreak.wasm
-          test -s site/ignite_host.js
+          test -s site/igni_host.js
           test -s site/og-image.png
 
           WASM_BYTES=$(stat -c%s site/stonebreak.wasm)
@@ -129,12 +129,12 @@ jobs:
       - name: Checkout stonebreak.dev
         uses: actions/checkout@v4
 
-      - name: Checkout stonebreak-labs/ignite-ui (${{ env.IGNITE_UI_REF }})
+      - name: Checkout stonebreak-labs/igni (${{ env.IGNI_REF }})
         uses: actions/checkout@v4
         with:
-          repository: stonebreak-labs/ignite-ui
-          ref: ${{ env.IGNITE_UI_REF }}
-          path: ignite-ui
+          repository: stonebreak-labs/igni
+          ref: ${{ env.IGNI_REF }}
+          path: igni
 
       - name: Resolve version tag
         id: meta
@@ -161,18 +161,18 @@ jobs:
           VER="${{ steps.meta.outputs.version }}"
           ARCH="${{ matrix.arch }}"
 
-          make -C ignite-ui -j$(nproc) \
+          make -C igni -j$(nproc) \
             OPT="-Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables" \
-            build/libigniteui_core.a \
-            build/libigniteui_native.a \
+            build/libigni_core.a \
+            build/libigni_native.a \
             bin/igni \
-            bin/iui-embed-str
+            bin/ig-embed-str
 
-          make -j$(nproc) IGNITE_UI_DIR=ignite-ui \
+          make -j$(nproc) IGNI_DIR=igni \
             OPT="-Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -Wl,--gc-sections -s" \
             native
 
-          make IGNITE_UI_DIR=ignite-ui lint verify
+          make IGNI_DIR=igni lint verify
 
           mkdir -p dist/out
           OUT_BIN="dist/out/stonebreak-dev-${VER}-${ARCH}"
@@ -245,7 +245,7 @@ jobs:
           DL_BASE="https://github.com/${REPO}/releases/download/${TAG}"
 
           cat > release_notes.md <<EOF
-          **Stonebreak Labs (`stonebreak.dev`)** — pure ISO C11 on [Ignite UI](https://ignite-ui.dev/) with a real-time 3D raymarched SDF hero, live shader studio, and zero JS frameworks.
+          **Stonebreak Labs (`stonebreak.dev`)** — pure ISO C11 on [Igni](https://igni.stonebreak.dev/) with a real-time 3D raymarched SDF hero, live shader studio, and zero JS frameworks.
 
           ### Live Site (GitHub Pages)
           - **[${SITE_URL}/](${SITE_URL}/)**

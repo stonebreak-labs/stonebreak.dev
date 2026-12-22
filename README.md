@@ -2,7 +2,7 @@
 
 # stonebreak.dev
 
-**Homepage for [Stonebreak Labs](https://stonebreak.dev), built in C11 on [Ignite UI](https://ignite-ui.dev).**  
+**Homepage for [Stonebreak Labs](https://stonebreak.dev), built in C11 on [Igni](https://igni.stonebreak.dev).**  
 One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a freestanding WebAssembly build (WebGPU / WebGL2), with a real-time 3D SDF raymarcher.
 
 *By [Stonebreak Labs](https://github.com/stonebreak-labs)*
@@ -12,7 +12,7 @@ One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a fre
 [![CI](https://github.com/stonebreak-labs/stonebreak.dev/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/stonebreak-labs/stonebreak.dev/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/MIT-2ea043?style=flat-square)](LICENSE)
 
-**[stonebreak.dev](https://stonebreak.dev)** · **[Ignite UI](https://ignite-ui.dev)** · **[Quick Start](#quick-start)** · **[Testing](#testing)** · **[Layout](#layout)**
+**[stonebreak.dev](https://stonebreak.dev)** · **[Igni](https://igni.stonebreak.dev)** · **[Quick Start](#quick-start)** · **[Testing](#testing)** · **[Layout](#layout)**
 
 <img src="site/og-image.png" alt="Stonebreak Labs 3D raymarched crest over a dark basalt monolith and molten lava basin" width="100%" />
 
@@ -22,7 +22,7 @@ One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a fre
 
 ## Overview
 
-`stonebreak.dev` is a single-page C11 app using [Ignite UI](https://ignite-ui.dev) directly, with no JS framework, no bundler, and no hero video. The same `src/` code builds as a native Wayland + Vulkan desktop app and as a freestanding `wasm32` (`-nostdlib`) page for GitHub Pages.
+`stonebreak.dev` is a single-page C11 app using [Igni](https://igni.stonebreak.dev) directly, with no JS framework, no bundler, and no hero video. The same `src/` code builds as a native Wayland + Vulkan desktop app and as a freestanding `wasm32` (`-nostdlib`) page for GitHub Pages.
 
 - **3D SDF raymarcher (`shaders/`):** Written in parallel for Vulkan SPIR-V, WebGPU WGSL, and WebGL2 GLSL ES 3.00. Renders the fractured basalt monolith (ridged FBM rock normal detail, GGX specular, subsurface crack glow), blackbody magma (`950K` to `3200K`) lighting the surrounding stone, refractive glacial ice (`IOR 1.31` Fresnel + Beer-Lambert absorption), grid-tiled embers, AgX tone mapping, and blue-noise dithering.
 - **Interactive controls:** 360° click-drag orbit with momentum, intro replay, a live Shader Studio drawer that compiles edited GLSL/WGSL in place, `Ctrl+K` Command Palette, and `Ctrl+Shift+I` Element Inspector.
@@ -31,7 +31,7 @@ One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a fre
 <a id="quick-start"></a>
 ## Quick Start
 
-Builds against a sibling checkout of [`stonebreak-labs/ignite-ui`](https://github.com/stonebreak-labs/ignite-ui) (set `IGNITE_UI_DIR=/path/to/ignite-ui` to override).
+Builds against a sibling checkout of [`stonebreak-labs/igni`](https://github.com/stonebreak-labs/igni) (set `IGNI_DIR=/path/to/igni` to override).
 
 ### Prerequisites (Linux)
 
@@ -57,13 +57,13 @@ sudo dnf install gcc clang lld glslc make pkgconf-pkg-config wayland-devel \
 
 ```bash
 # 1. Clone both repos side-by-side
-git clone https://github.com/stonebreak-labs/ignite-ui.git
+git clone https://github.com/stonebreak-labs/igni.git
 git clone https://github.com/stonebreak-labs/stonebreak.dev.git
 
-# 2. Build Ignite UI libs, CLI tools, and wasm32 objects
-make -C ignite-ui -j$(nproc) \
-  build/libigniteui_core.a build/libigniteui_native.a \
-  bin/igni bin/iui-embed-str \
+# 2. Build Igni libs, CLI tools, and wasm32 objects
+make -C igni -j$(nproc) \
+  build/libigni_core.a build/libigni_native.a \
+  bin/igni bin/ig-embed-str \
   build/wasm/wasm_libc.o build/wasm/wasm_core_unity.o build/wasm/wasm_backend.o
 
 # 3. Build stonebreak.dev (native binary, hot-reload .so, and site/stonebreak.wasm)
@@ -83,7 +83,7 @@ python3 -m http.server 8080 -d site
 <a id="testing"></a>
 ## Workbench & Testing
 
-Development and verification use Ignite UI's `igni` CLI (no Node or Playwright):
+Development and verification use Igni's `igni` CLI (no Node or Playwright):
 
 ```bash
 # Hot-reload workbench (watches src/ and shaders/)

@@ -2,7 +2,7 @@
  * stonebreak.dev — Real-Time 3D SDF Raymarcher (WebGPU WGSL, RGBA16F Linear Light)
  * 1:1 parity with shaders/stonebreak_hero.frag (UE5-caliber PBR, real SDF AO + soft shadows,
  * procedural HDR IBL, 3D micro-chipped basalt silhouette, charred magma & refractive glacial ice).
- * Note: IuiShaderUbo + @group(0) @binding(0) var<uniform> ubo are prepended by ignite_host.js.
+ * Note: IgShaderUbo + @group(0) @binding(0) var<uniform> ubo are prepended by igni_host.js.
  */
 
 const MAT_NONE: f32   = 0.0;

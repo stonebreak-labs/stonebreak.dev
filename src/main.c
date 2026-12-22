@@ -2,25 +2,25 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
-#include <igniteui/igniteui.h>
+#include <igni/igni.h>
 #include "stonebreak_scene.h"
 
 static sb_app_t *g_app = NULL;
 static char      g_pending_route[64] = { 0 };
 
-static void mount_stonebreak(iui_ctx_t *ctx, iui_win_t win, void *ud) {
+static void mount_stonebreak(ig_ctx_t *ctx, ig_win_t win, void *ud) {
     (void)ud;
-    sb_app_t *app = (sb_app_t *)iui_scope_calloc(ctx, 1u, sizeof(sb_app_t));
+    sb_app_t *app = (sb_app_t *)ig_scope_calloc(ctx, 1u, sizeof(sb_app_t));
     if (!app) return;
     g_app = app;
-    sb_app_mount_into(ctx, win, iui_win_root(ctx, win), app);
+    sb_app_mount_into(ctx, win, ig_win_root(ctx, win), app);
     if (g_pending_route[0] != '\0') {
         sb_apply_route(ctx, app, g_pending_route);
         g_pending_route[0] = '\0';
     }
 }
 
-static void on_route_stonebreak(iui_ctx_t *ctx, const char *hash, void *ud) {
+static void on_route_stonebreak(ig_ctx_t *ctx, const char *hash, void *ud) {
     (void)ud;
     if (!hash) return;
     if (g_app) {
@@ -34,7 +34,7 @@ static void on_route_stonebreak(iui_ctx_t *ctx, const char *hash, void *ud) {
 }
 
 int main(int argc, char **argv) {
-    iui_app_desc_t desc = {
+    ig_app_desc_t desc = {
         .title     = "Stonebreak Labs",
         .app_id    = "dev.stonebreak.home",
         .default_w = 1280.0f,
@@ -42,5 +42,5 @@ int main(int argc, char **argv) {
         .on_mount  = mount_stonebreak,
         .on_route  = on_route_stonebreak,
     };
-    return iui_app_run(&desc, argc, argv);
+    return ig_app_run(&desc, argc, argv);
 }

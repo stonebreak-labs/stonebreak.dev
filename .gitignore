@@ -2,7 +2,7 @@ build/
 bin/
 .igni-comments.json
 site/stonebreak.wasm
-site/ignite_host.js
+site/igni_host.js
 site/shaders/
 node_modules/
 dist/

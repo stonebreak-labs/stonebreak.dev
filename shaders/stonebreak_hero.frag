@@ -16,7 +16,7 @@
  *     internal parallax frost fractures, sharp HDR IBL reflections & firelight glints)
  */
 
-layout(std140, set = 0, binding = 0) uniform IuiShaderUbo {
+layout(std140, set = 0, binding = 0) uniform IgShaderUbo {
     vec4 u_rect_px;
     vec4 u_clip_rect;
     vec4 u_clip_radii;
