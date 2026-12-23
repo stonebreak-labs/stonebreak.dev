@@ -10,6 +10,11 @@ on:
         description: "Deploy WebAssembly site to GitHub Pages"
         type: boolean
         default: true
+      igni_ref:
+        description: "Optional stonebreak-labs/igni git ref (branch, tag, or SHA) for dry runs"
+        type: string
+        required: false
+        default: "v0.3.0"
 
 permissions:
   contents: write
@@ -21,8 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Pinned to the upcoming stonebreak-labs/igni v0.1.3 release tag
-  IGNI_REF: v0.2.0
+  # Pinned to stonebreak-labs/igni v0.3.0 release tag
+  IGNI_REF: v0.3.0
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
 jobs:
@@ -37,11 +42,11 @@ jobs:
       - name: Checkout stonebreak.dev
         uses: actions/checkout@v4
 
-      - name: Checkout stonebreak-labs/igni (${{ env.IGNI_REF }})
+      - name: Checkout stonebreak-labs/igni (${{ inputs.igni_ref || env.IGNI_REF }})
         uses: actions/checkout@v4
         with:
           repository: stonebreak-labs/igni
-          ref: ${{ env.IGNI_REF }}
+          ref: ${{ inputs.igni_ref || env.IGNI_REF }}
           path: igni
 
       - name: Resolve release metadata
@@ -64,16 +69,16 @@ jobs:
           echo "is_tag=${IS_TAG}" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
 
-      - name: Install freestanding wasm32 toolchain
+      - name: Install freestanding wasm32 & shader compiler toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang lld binaryen brotli gzip
+            build-essential clang lld binaryen glslc musl-tools brotli gzip
 
-      - name: Build Igni wasm32 objects & embed tool
+      - name: Build Igni wasm32 objects & static musl CLI
         run: |
           make -C igni -j$(nproc) WASM_LD=wasm-ld \
-            bin/ig-embed-str \
+            bin/musl/igni \
             build/wasm/wasm_libc.o \
             build/wasm/wasm_core_unity.o \
             build/wasm/wasm_backend.o
@@ -81,12 +86,15 @@ jobs:
       - name: Build & verify freestanding WASM site bundle
         run: |
           VER="${{ steps.meta.outputs.version }}"
-          make -j$(nproc) IGNI_DIR=igni WASM_LD=wasm-ld wasm
+          make -j$(nproc) IGNI_DIR=igni IGNI=igni/bin/musl/igni WASM_LD=wasm-ld wasm
 
           test -s site/CNAME
           test "$(tr -d '[:space:]' < site/CNAME)" = "stonebreak.dev"
           test -f site/.nojekyll
           test -s site/index.html
+          test -s site/llms.txt
+          test -s site/robots.txt
+          test -s site/sitemap.xml
           test -s site/stonebreak.wasm
           test -s site/igni_host.js
           test -s site/og-image.png
@@ -129,11 +137,11 @@ jobs:
       - name: Checkout stonebreak.dev
         uses: actions/checkout@v4
 
-      - name: Checkout stonebreak-labs/igni (${{ env.IGNI_REF }})
+      - name: Checkout stonebreak-labs/igni (${{ inputs.igni_ref || env.IGNI_REF }})
         uses: actions/checkout@v4
         with:
           repository: stonebreak-labs/igni
-          ref: ${{ env.IGNI_REF }}
+          ref: ${{ inputs.igni_ref || env.IGNI_REF }}
           path: igni
 
       - name: Resolve version tag
@@ -165,8 +173,7 @@ jobs:
             OPT="-Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables" \
             build/libigni_core.a \
             build/libigni_native.a \
-            bin/igni \
-            bin/ig-embed-str
+            bin/igni
 
           make -j$(nproc) IGNI_DIR=igni \
             OPT="-Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -Wl,--gc-sections -s" \

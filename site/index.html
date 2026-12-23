@@ -17,8 +17,45 @@
   <meta name="twitter:title" content="Stonebreak Labs" />
   <meta name="twitter:description" content="An independent lab exploring handmade, AI-native systems software — collapsing the stack back to the machine with fast builds and strict build-time guarantees." />
   <meta name="twitter:image" content="https://stonebreak.dev/og-image.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://stonebreak.dev/#organization",
+        "name": "Stonebreak Labs",
+        "url": "https://stonebreak.dev/",
+        "logo": "https://stonebreak.dev/og-image.png",
+        "email": "hello@stonebreak.dev",
+        "description": "An independent lab exploring handmade, AI-native systems software — collapsing the stack back to the machine with fast builds and strict build-time guarantees.",
+        "sameAs": [
+          "https://github.com/stonebreak-labs",
+          "https://igni.stonebreak.dev/"
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://stonebreak.dev/#website",
+        "name": "Stonebreak Labs",
+        "url": "https://stonebreak.dev/",
+        "description": "Homepage for Stonebreak Labs — an independent lab exploring handmade, AI-native systems software with fast builds and strict build-time guarantees.",
+        "publisher": {
+          "@id": "https://stonebreak.dev/#organization"
+        },
+        "hasPart": [
+          {
+            "@type": "WebSite",
+            "name": "Igni — Stonebreak Labs",
+            "url": "https://igni.stonebreak.dev/"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="modulepreload" href="./igni_host.js" />
-  <link rel="preload" href="./stonebreak.wasm" as="fetch" crossorigin />
+  <link rel="preload" href="./stonebreak.wasm" as="fetch" crossorigin fetchpriority="high" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Cpath d='M5.6 15.6L9.8 11.8L12.8 17.2L13.6 24.4L8.2 23.6L5.2 19.2ZM26.4 15.6L22.2 11.8L19.2 17.2L18.4 24.4L23.8 23.6L26.8 19.2Z' fill='%232a3038'/%3E%3Cpath d='M5.6 15.6L9.8 11.8L11.4 15.4L8.5 17.2L6.7 16.5ZM26.4 15.6L22.2 11.8L20.6 15.4L23.5 17.2L25.3 16.5Z' fill='%23485360'/%3E%3Cpath d='M4 18Q9 29.2 16 29.4Q23 29.2 28 18Q23.2 24.8 18.4 25.2L16 22L13.6 25.2Q8.8 24.8 4 18Z' fill='%23ff6d00'/%3E%3Cpath d='M11 25.8L14 26.8L16 23.5L18 26.8L21 25.8L16 28.6Z' fill='%23ffb22e'/%3E%3Cpath d='M11.9 3.4L15.2 6.6V13L13.4 15.4L15.4 18V25.6L13.8 18.6L11.2 15.4L13.4 12.2L13.6 7.4Z' fill='%23ff8c1a'/%3E%3Cpath d='M20.1 3.4L18.4 7.4L18.6 12.4L16 16.4L14.7 15.2L16.8 12.2V6.6Z' fill='%2300d4ff'/%3E%3Cpath d='M19.4 13.6L20.8 15.3L18.2 18.6L16.6 25.6V17.8Z' fill='%2300a3d9'/%3E%3C/svg%3E" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,6 +87,22 @@
     <div id="ig-a11y-root" class="ig-a11y-overlay"></div>
     <div id="igni-status" role="status" aria-live="polite">Loading Stonebreak Labs…</div>
   </main>
+  <noscript>
+    <div style="position:fixed;inset:0;z-index:10;overflow:auto;padding:2rem;background:#0d1117;color:#f1f3fa;font:400 16px/1.6 system-ui,sans-serif;">
+      <div style="max-width:44rem;margin:0 auto;">
+        <h1 style="font-size:1.75rem;margin-bottom:0.75rem;">Stonebreak Labs</h1>
+        <p style="margin-bottom:0.75rem;color:#f1f3fa;font-weight:600;">Hardware gets better every year, so why does software keep getting more bloated?</p>
+        <p style="margin-bottom:1rem;color:#c9d1e0;">Stonebreak Labs is an independent lab exploring handmade, AI-native systems software — collapsing abstraction layers back to the machine with modern ergonomics, fast builds, and strict build-time guarantees across performance, layout, accessibility, and correctness.</p>
+        <p style="margin-bottom:1rem;color:#9aa7bd;">Enable JavaScript and WebAssembly to view the interactive pure-C11 WebGPU/WebGL2 3D hero and live Shader Studio built on Igni.</p>
+        <ul style="list-style:none;display:flex;gap:1.25rem;flex-wrap:wrap;">
+          <li><a href="https://igni.stonebreak.dev/" style="color:#38bdf8;">Explore Igni</a></li>
+          <li><a href="https://github.com/stonebreak-labs" style="color:#38bdf8;">GitHub</a></li>
+          <li><a href="https://stonebreak.dev/llms.txt" style="color:#38bdf8;">llms.txt</a></li>
+          <li><a href="mailto:hello@stonebreak.dev" style="color:#38bdf8;">hello@stonebreak.dev</a></li>
+        </ul>
+      </div>
+    </div>
+  </noscript>
   <script type="module">
     import { mountIgni } from "./igni_host.js";
     const canvas = document.getElementById("igni-canvas");

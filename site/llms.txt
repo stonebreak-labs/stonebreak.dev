@@ -1,0 +1,28 @@
+# Stonebreak Labs (`stonebreak.dev`)
+
+> Hardware gets better every year, so why does software keep getting more bloated?
+
+Stonebreak Labs is an independent systems and graphics software lab exploring handmade, AI-native software — collapsing the stack back to the machine with fast builds and strict build-time guarantees across performance, layout, accessibility, and correctness.
+
+## Engineering Philosophy
+
+- **Collapsing Abstraction Layers:** Remove unnecessary runtime VMs, browser wrappers, and framework middleware. Build directly on pure ISO C11 and thin native/GPU backends so latency, memory layout, and binary size stay predictable.
+- **Handmade Control with Modern Ergonomics:** Keep explicit data-oriented control over memory, rendering, and shaders while delivering modern declarative composition, fine-grained reactivity, responsive layout, and live hot-reload workflows.
+- **Full-Stack Strictness with Fast Builds:** Enforce strict compiler warnings, zero-dependency static/freestanding targets, and hard size/performance budgets in CI while preserving fast incremental rebuilds.
+- **AI-Native Verification:** Ship mechanical verification as part of the toolchain — static linting, multi-viewport/DPI/font WCAG 2.2 AA+ matrices, headless state crawls, and native-vs-browser pixel parity checks — so both humans and coding agents prove correctness before shipping.
+
+## Flagship Projects
+
+- **[Igni (`libigni`)](https://igni.stonebreak.dev/):** Pure ISO C11 Data-Oriented Retained UI Framework with SolidJS-inspired fine-grained signals, owned Flexbox/Grid layout, OLED-calibrated typography, and 4× MSAA Vulkan + WebGPU/WebGL2 rendering. One pure `.c` codebase compiles to native Linux Wayland+Vulkan and freestanding WebAssembly (`clang --target=wasm32 -nostdlib`).
+  - [Igni `llms.txt`](https://igni.stonebreak.dev/llms.txt): Concise architecture, docs, and skills overview for Igni.
+  - [Igni ARD v1.0 Manifest (`/.well-known/ard.json`)](https://igni.stonebreak.dev/.well-known/ard.json): Machine-readable Agentic Resource Discovery catalog for official Igni agent skills.
+  - [Igni on GitHub (MIT)](https://github.com/stonebreak-labs/igni): Source code, native releases, and C11 SDK.
+- **[stonebreak.dev](https://stonebreak.dev/):** Dogfooded pure ISO C11 homepage built directly on Igni with zero JS frameworks, zero bundlers, and zero video files — featuring a real-time single-source 3D SDF raymarcher (Vulkan SPIR-V, WebGPU WGSL, and WebGL2 GLSL ES 3.00) and an interactive Live Shader Studio.
+  - [stonebreak.dev on GitHub (MIT)](https://github.com/stonebreak-labs/stonebreak.dev): Full pure-C11 source and single-source GLSL 450 hero shader.
+
+## Links & Contact
+
+- **Homepage:** https://stonebreak.dev/
+- **Igni Framework:** https://igni.stonebreak.dev/
+- **GitHub Organization:** https://github.com/stonebreak-labs
+- **Email:** mailto:hello@stonebreak.dev

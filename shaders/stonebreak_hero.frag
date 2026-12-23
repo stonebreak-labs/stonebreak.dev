@@ -40,9 +40,9 @@ const float MAT_MAGMA  = 2.0;
 const float MAT_ICE    = 3.0;
 const float MAT_LAVA   = 4.0;
 
-/* Precomputed true-isometric cube rotations (45-deg corner-on yaw + 38.5-deg forward tilt -> crisp hexagonal silhouette) */
-const mat2 R_45   = mat2( 0.70710678, -0.70710678,  0.70710678, 0.70710678);
-const mat2 R_TILT = mat2( 0.78260816, -0.62251464,  0.62251464, 0.78260816);
+/* Precomputed true-isometric cube rotations as (cos, sin) pairs (45-deg corner-on yaw + 38.5-deg forward tilt) */
+const vec2 CS_45   = vec2(0.70710678, 0.70710678);
+const vec2 CS_TILT = vec2(0.78260816, 0.62251464);
 
 /* ==================== Utilities, Analytic 3D Value-Gradient Noise & Tone Mapping ==================== */
 
@@ -213,10 +213,16 @@ vec3 agx_tonemap(vec3 col) {
     return clamp(outset * mapped, 0.0, 1.0);
 }
 
-mat2 rot2(float a) {
-    float c = cos(a);
-    float s = sin(a);
-    return mat2(c, -s, s, c);
+vec2 rot2_cs(vec2 v, vec2 cs) {
+    return vec2(cs.x * v.x + cs.y * v.y, -cs.y * v.x + cs.x * v.y);
+}
+
+vec2 rot2_cs_inv(vec2 v, vec2 cs) {
+    return vec2(cs.x * v.x - cs.y * v.y, cs.y * v.x + cs.x * v.y);
+}
+
+vec2 rot2v(vec2 v, float a) {
+    return rot2_cs(v, vec2(cos(a), sin(a)));
 }
 
 /* ==================== Exact Analytic Ray-Volume Intersectors ==================== */
@@ -319,14 +325,17 @@ float sd_basalt_half(vec3 p, float side, float shatter_t) {
     vec3 q = vec3(p.x * side, p.y, p.z);
 
     vec3 c = q - vec3(0.0, -0.02, 0.0);
-    c.yz = R_TILT * c.yz;
-    c.xz = R_45 * c.xz;
+    vec2 cyz = rot2_cs(c.yz, CS_TILT);
+    c = vec3(c.x, cyz.x, cyz.y);
+    vec2 cxz = rot2_cs(c.xz, CS_45);
+    c = vec3(cxz.x, c.y, cxz.y);
 
     /* Subtle real 3D rock chipping (only evaluated near surface; conservative bound far out!) */
     float d_cube = sd_beveled_cube(c, vec3(0.48, 0.48, 0.48), 0.024);
-    float d = (d_cube < 0.055)
-            ? (d_cube + rock_chip_3d(p) * (0.62 + 0.45 * shatter_t))
-            : (d_cube - 0.015);
+    float d = d_cube - 0.015;
+    if (d_cube < 0.055) {
+        d = d_cube + rock_chip_3d(p) * (0.62 + 0.45 * shatter_t);
+    }
 
     /* Deep branching 3D fracture clefts (mathematically dead when d >= 0.045 or q.x <= 0.02!) */
     if (shatter_t > 0.01 && d < 0.045 && q.x > 0.02) {
@@ -383,8 +392,10 @@ float sd_basalt_half(vec3 p, float side, float shatter_t) {
 float sd_basalt_half_coarse(vec3 p, float side, float shatter_t) {
     vec3 q = vec3(p.x * side, p.y, p.z);
     vec3 c = q - vec3(0.0, -0.02, 0.0);
-    c.yz = R_TILT * c.yz;
-    c.xz = R_45 * c.xz;
+    vec2 cyz = rot2_cs(c.yz, CS_TILT);
+    c = vec3(c.x, cyz.x, cyz.y);
+    vec2 cxz = rot2_cs(c.xz, CS_45);
+    c = vec3(cxz.x, c.y, cxz.y);
     float d = sd_beveled_cube(c, vec3(0.48, 0.48, 0.48), 0.024);
     float z_off = (abs(fract(q.y * 1.45) - 0.5) - 0.25) * 0.14;
     float macro_cliff = (shatter_t > 0.01)
@@ -403,7 +414,10 @@ float sd_rock_shard(vec3 p, float r_s, float id_f) {
     float cut1 = dot(p, vec3(0.61963, 0.54967, 0.55966)) - r_s * 0.60;
     float cut2 = dot(p, vec3(-0.51974, -0.67966, 0.51974)) - r_s * 0.56;
     d = max(d, max(cut1, cut2));
-    return (d < 0.045) ? (d + rock_chip_3d(p * 3.2 + vec3(id_f * 1.7)) * 0.68) : (d - 0.012);
+    if (d < 0.045) {
+        return d + rock_chip_3d(p * 3.2 + vec3(id_f * 1.7)) * 0.68;
+    }
+    return d - 0.012;
 }
 
 /* Smooth polynomial union for viscous molten magma merging/necking */
@@ -427,7 +441,7 @@ float sd_lava_crescent(vec3 p, float ignite) {
     float d2    = max(d_out, d_in);
 
     /* Subtle jagged volcanic crust relief strictly inside the body (fades to 0 at razor tips!) */
-    float tip_fade = smoothstep(1.06, 0.36, abs(q.x));
+    float tip_fade = 1.0 - smoothstep(0.36, 1.06, abs(q.x));
     float crag = (sin(q.x * 13.0 + q.y * 9.0) * 0.007 + sin(q.x * 27.0 + 1.4) * 0.0035) * tip_fade;
 
     float hz = mix(0.014, 0.054, ignite) * (0.28 + 0.72 * tip_fade);
@@ -480,8 +494,8 @@ float sd_magma_drips(vec3 p, float tm, float ignite) {
             vec3 pd = p - vec3(x0 + sin(u * 5.5 + ph * 10.0) * 0.005, y0 - dy, z0);
             /* Elongated viscous liquid teardrop profile (narrow trailing tail at top, rounded belly below) */
             float tail = clamp(pd.y / max(r_drop * 2.5, 0.01), 0.0, 1.0);
-            pd.xz *= (1.0 + 0.85 * tail);
-            pd.y  *= mix(0.64, 0.42, u);
+            float t_sc = 1.0 + 0.85 * tail;
+            pd = vec3(pd.x * t_sc, pd.y * mix(0.64, 0.42, u), pd.z * t_sc);
             drop_d = length(pd) - r_drop;
         }
         best = min(best, smin(dn, drop_d, 0.018));
@@ -489,78 +503,77 @@ float sd_magma_drips(vec3 p, float tm, float ignite) {
     return best;
 }
 
-struct RayCtx {
-    uint  mask;
-    float crest_y;
-    float lava_ignite;
-    float shatter_t;
-    float tm;
-    vec3  lb_pos;
-    mat2  lb_rxy;
-    mat2  lb_rxz;
-    vec3  rb_pos;
-    mat2  rb_rxy;
-    mat2  rb_rxz;
-};
-
 vec4 get_shard_param(int i) {
-    return (i < 6) ? u_params[5 + i] : u_params[12 + (i - 6)];
+    if (i < 6) return u_params[5 + i];
+    return u_params[12 + (i - 6)];
 }
 
-vec3 map_culled(vec3 p, const RayCtx rc) {
+vec3 map_culled(vec3 p, uint mask, vec4 lb_rot, vec4 rb_rot) {
+    float tm          = u_params[0].x;
+    float shatter_t   = u_params[0].y;
+    float crest_y     = u_params[0].z;
+    float lava_ignite = u_params[2].x;
+    vec3  lb_pos      = u_params[3].xyz;
+    vec3  rb_pos      = u_params[4].xyz;
+
     float best_d = 100.0;
     float best_m = MAT_NONE;
     uint  best_b = 0u;
 
-    if ((rc.mask & 3u) != 0u) {
-        vec3 pc = p - vec3(0.0, rc.crest_y, 0.05);
-        if ((rc.mask & 1u) != 0u) {
+    if ((mask & 3u) != 0u) {
+        vec3 pc = p - vec3(0.0, crest_y, 0.05);
+        if ((mask & 1u) != 0u) {
             float dm = op_extrude_bevel(sd_magma_blade_2d(pc.xy), pc.z, 0.088, 0.058);
             if (dm < 0.04) dm += rock_chip_3d(pc * 1.8) * 0.35;
             if (dm < best_d) { best_d = dm; best_m = MAT_MAGMA; best_b = 1u; }
         }
-        if ((rc.mask & 2u) != 0u) {
+        if ((mask & 2u) != 0u) {
             float di = op_extrude_bevel(sd_ice_blades_2d(pc.xy), pc.z, 0.088, 0.058);
             if (di < best_d) { best_d = di; best_m = MAT_ICE; best_b = 2u; }
         }
     }
 
-    if ((rc.mask & 12u) != 0u) {
+    if ((mask & 12u) != 0u) {
         int zero = min(int(u_time_dpi.z), 0);
         for (int h = zero; h < 2; h++) {
             uint hbit = (h == 0) ? 4u : 8u;
-            if ((rc.mask & hbit) != 0u) {
-                vec3 pb = p - ((h == 0) ? rc.lb_pos : rc.rb_pos);
-                pb.xy = ((h == 0) ? rc.lb_rxy : rc.rb_rxy) * pb.xy;
-                pb.xz = ((h == 0) ? rc.lb_rxz : rc.rb_rxz) * pb.xz;
-                float db = sd_basalt_half(pb, (h == 0) ? -1.0 : 1.0, rc.shatter_t);
+            if ((mask & hbit) != 0u) {
+                vec3 pb = p - ((h == 0) ? lb_pos : rb_pos);
+                vec4 hrot = (h == 0) ? lb_rot : rb_rot;
+                vec2 pbxy = rot2_cs(pb.xy, hrot.xy);
+                pb = vec3(pbxy.x, pbxy.y, pb.z);
+                vec2 pbxz = rot2_cs(pb.xz, hrot.zw);
+                pb = vec3(pbxz.x, pb.y, pbxz.y);
+                float db = sd_basalt_half(pb, (h == 0) ? -1.0 : 1.0, shatter_t);
                 if (db < best_d) { best_d = db; best_m = MAT_BASALT; best_b = hbit; }
             }
         }
     }
 
-    if ((rc.mask & 16u) != 0u) {
-        float dlav = sd_lava_crescent(p, rc.lava_ignite);
-        if ((rc.mask & 32768u) != 0u) {
-            float ddrip = sd_magma_drips(p, rc.tm, rc.lava_ignite);
+    if ((mask & 16u) != 0u) {
+        float dlav = sd_lava_crescent(p, lava_ignite);
+        if ((mask & 32768u) != 0u) {
+            float ddrip = sd_magma_drips(p, tm, lava_ignite);
             dlav = smin(dlav, ddrip, 0.032);
         }
         if (dlav < best_d) { best_d = dlav; best_m = MAT_LAVA; best_b = 16u; }
-    } else if ((rc.mask & 32768u) != 0u) {
-        float ddrip = sd_magma_drips(p, rc.tm, rc.lava_ignite);
+    } else if ((mask & 32768u) != 0u) {
+        float ddrip = sd_magma_drips(p, tm, lava_ignite);
         if (ddrip < best_d) { best_d = ddrip; best_m = MAT_LAVA; best_b = 32768u; }
     }
 
-    if (((rc.mask >> 5u) & 1023u) != 0u) {
+    if (((mask >> 5u) & 1023u) != 0u) {
         int zero = min(int(u_time_dpi.z), 0);
         for (int i = zero; i < 10; i++) {
             uint sbit = 1u << uint(5 + i);
-            if ((rc.mask & sbit) != 0u) {
+            if ((mask & sbit) != 0u) {
                 vec4 sh = get_shard_param(i);
                 vec3 ps = p - sh.xyz;
                 float r_s = (i == 6 || i == 7) ? 0.118 : (0.072 + 0.022 * float(i % 3));
-                ps.xy = rot2(sh.w) * ps.xy;
-                ps.xz = rot2(sh.w * 0.7 + float(i)) * ps.xz;
+                vec2 psxy = rot2v(ps.xy, sh.w);
+                ps = vec3(psxy.x, psxy.y, ps.z);
+                vec2 psxz = rot2v(ps.xz, sh.w * 0.7 + float(i));
+                ps = vec3(psxz.x, ps.y, psxz.y);
                 float ds = sd_rock_shard(ps, r_s, float(i));
                 if (ds < best_d) { best_d = ds; best_m = MAT_BASALT; best_b = sbit; }
             }
@@ -571,44 +584,52 @@ vec3 map_culled(vec3 p, const RayCtx rc) {
 }
 
 /* Fast coarse scene distance for true SDF Ambient Occlusion & Penumbra Soft Shadows */
-float map_shadow_ao(vec3 p, const RayCtx rc) {
+float map_shadow_ao(vec3 p, vec4 lb_rot, vec4 rb_rot) {
+    float shatter_t = u_params[0].y;
+    float crest_y   = u_params[0].z;
+    vec3  lb_pos    = u_params[3].xyz;
+    vec3  rb_pos    = u_params[4].xyz;
+
     float best_d = 100.0;
-    vec3 pc = p - vec3(0.0, rc.crest_y, 0.05);
+    vec3 pc = p - vec3(0.0, crest_y, 0.05);
     if (abs(pc.y) < 1.35 && abs(pc.z) < 0.35 && abs(pc.x) < 0.65) {
         if (pc.x < 0.05)  best_d = min(best_d, op_extrude_bevel(sd_magma_blade_2d(pc.xy), pc.z, 0.088, 0.058));
         if (pc.x > -0.20) best_d = min(best_d, op_extrude_bevel(sd_ice_blades_2d(pc.xy),  pc.z, 0.088, 0.058));
     }
     int zero_s = min(int(u_time_dpi.z), 0);
     for (int h = zero_s; h < 2; h++) {
-        vec3 pb = p - ((h == 0) ? rc.lb_pos : rc.rb_pos);
+        vec3 pb = p - ((h == 0) ? lb_pos : rb_pos);
         if (dot(pb, pb) < 0.84) {
-            pb.xy = ((h == 0) ? rc.lb_rxy : rc.rb_rxy) * pb.xy;
-            pb.xz = ((h == 0) ? rc.lb_rxz : rc.rb_rxz) * pb.xz;
-            best_d = min(best_d, sd_basalt_half_coarse(pb, (h == 0) ? -1.0 : 1.0, rc.shatter_t));
+            vec4 hrot = (h == 0) ? lb_rot : rb_rot;
+            vec2 pbxy = rot2_cs(pb.xy, hrot.xy);
+            pb = vec3(pbxy.x, pbxy.y, pb.z);
+            vec2 pbxz = rot2_cs(pb.xz, hrot.zw);
+            pb = vec3(pbxz.x, pb.y, pbxz.y);
+            best_d = min(best_d, sd_basalt_half_coarse(pb, (h == 0) ? -1.0 : 1.0, shatter_t));
         }
     }
     return best_d;
 }
 
-vec3 calc_normal(vec3 p, float eps, const RayCtx rc) {
+vec3 calc_normal(vec3 p, float eps, uint mask, vec4 lb_rot, vec4 rb_rot) {
     vec3 n = vec3(0.0);
     int zero = min(int(u_time_dpi.z), 0);
     for (int i = zero; i < 4; i++) {
-        vec3 e = 0.5773 * (2.0 * vec3((((i + 3) >> 1) & 1), ((i >> 1) & 1), (i & 1)) - 1.0);
-        n += e * map_culled(p + e * eps, rc).x;
+        vec3 e = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+        n += e * map_culled(p + e * eps, mask, lb_rot, rb_rot).x;
     }
     return normalize(n);
 }
 
 /* Tuned Raymarched SDF Ambient Occlusion (3 taps full, 2 taps low-power) */
-float calc_sdf_ao(vec3 p, vec3 n, float gpu_tier, const RayCtx rc) {
+float calc_sdf_ao(vec3 p, vec3 n, float gpu_tier, vec4 lb_rot, vec4 rb_rot) {
     float occ = 0.0;
     float sca = 1.0;
     int taps = (gpu_tier >= 1.5) ? 3 : 2;
     int zero = min(int(u_time_dpi.z), 0);
     for (int i = zero; i < taps; i++) {
         float h = 0.032 + 0.115 * float(i);
-        float d = map_shadow_ao(p + n * h, rc);
+        float d = map_shadow_ao(p + n * h, lb_rot, rb_rot);
         occ += (h - d) * sca;
         sca *= 0.62;
     }
@@ -616,14 +637,14 @@ float calc_sdf_ao(vec3 p, vec3 n, float gpu_tier, const RayCtx rc) {
 }
 
 /* Tuned Penumbra Soft Shadow (7 steps full, 5 steps low-power) */
-float calc_soft_shadow(vec3 ro, vec3 rd, float t_min, float t_max, float k, float gpu_tier, const RayCtx rc) {
+float calc_soft_shadow(vec3 ro, vec3 rd, float t_min, float t_max, float k, float gpu_tier, vec4 lb_rot, vec4 rb_rot) {
     float res = 1.0;
     float t = t_min;
     int steps = (gpu_tier >= 1.5) ? 7 : 5;
     int zero = min(int(u_time_dpi.z), 0);
     for (int i = zero; i < steps; i++) {
         if (t > t_max) break;
-        float h = map_shadow_ao(ro + rd * t, rc);
+        float h = map_shadow_ao(ro + rd * t, lb_rot, rb_rot);
         res = min(res, clamp(k * h / t, 0.0, 1.0));
         if (res < 0.02) return 0.02;
         t += clamp(h, 0.055, 0.28);
@@ -657,7 +678,7 @@ vec3 eval_hdr_env(vec3 dir, float rough, float lava_ignite) {
     env += vec3(1.55, 0.36, 0.04) * wf * (0.08 + 0.55 * lava_ignite) * mix(0.95, 0.26, rough);
 
     /* Molten floor hemisphere radiance */
-    float down = smoothstep(0.10, -0.78, y);
+    float down = 1.0 - smoothstep(-0.78, 0.10, y);
     env += vec3(0.72, 0.16, 0.018) * down * lava_ignite * 0.45;
     return env;
 }
@@ -712,11 +733,20 @@ float ggx_spec(vec3 n, vec3 v, vec3 l, float rough) {
 
 /* ==================== Photorealistic UE5-Caliber Surface Shading ==================== */
 
-vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_tier, const RayCtx rc) {
-    vec3 v = -rd;
+vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_tier,
+                   uint mask, vec4 lb_rot, vec4 rb_rot) {
+    float shatter_t   = u_params[0].y;
+    float crest_y     = u_params[0].z;
+    float lava_ignite = u_params[2].x;
+    vec3  lb_pos      = u_params[3].xyz;
+    vec3  rb_pos      = u_params[4].xyz;
+    vec3  v = -rd;
 
     /* True raymarched SDF Ambient Occlusion (skipped on self-luminous MAT_LAVA) */
-    float ao = (mat_id < 3.5) ? calc_sdf_ao(p, n, gpu_tier, rc) : 1.0;
+    float ao = 1.0;
+    if (mat_id < 3.5) {
+        ao = calc_sdf_ao(p, n, gpu_tier, lb_rot, rb_rot);
+    }
 
     /* Pre-normalized key/rim/fill light directions */
     const vec3 l_key  = vec3(-0.46016, 0.74026,  0.49017);
@@ -725,7 +755,10 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
 
     /* Soft shadow ONLY on MAT_BASALT & front-lit MAT_ICE (skip on back-facing ice & self-luminous magma/lava!) */
     bool needs_shadow = (gpu_tier >= 1.0) && (mat_id < 1.5 || (mat_id >= 2.5 && mat_id < 3.5 && dot(n, l_key) > 0.0));
-    float sh_key = needs_shadow ? calc_soft_shadow(p + n * 0.012, l_key, 0.055, 2.0, 6.5, gpu_tier, rc) : 1.0;
+    float sh_key = 1.0;
+    if (needs_shadow) {
+        sh_key = calc_soft_shadow(p + n * 0.012, l_key, 0.055, 2.0, 6.5, gpu_tier, lb_rot, rb_rot);
+    }
 
     const vec3 col_key_light   = vec3(1.55, 1.64, 1.82);
     const vec3 col_fill_light  = vec3(0.42, 0.54, 0.72);
@@ -733,44 +766,52 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
 
     if (mat_id < 1.5) {
         /* ---------- Material 1: Quixel-Grade Fractured Porous Volcanic Basalt ---------- */
-        vec3 col_lava_light  = vec3(4.5, 0.80, 0.06) * (0.015 + 1.35 * rc.lava_ignite);
+        vec3 col_lava_light  = vec3(4.5, 0.80, 0.06) * (0.015 + 1.35 * lava_ignite);
         const vec3 col_magma_light = vec3(3.1, 0.56, 0.04);
         const vec3 col_ice_light   = vec3(0.16, 1.45, 2.75);
         vec3 to_lava = vec3(0.0, -1.04, 0.08) - p;
         float d2_lava = dot(to_lava, to_lava) + 0.22;
         vec3 l_lava = to_lava * inversesqrt(max(dot(to_lava, to_lava), 1e-6));
-        vec3 to_mag = vec3(-0.22, rc.crest_y + 0.10, 0.24) - p;
+        vec3 to_mag = vec3(-0.22, crest_y + 0.10, 0.24) - p;
         float d2_mag = dot(to_mag, to_mag) + 0.18;
         vec3 l_mag = to_mag * inversesqrt(max(dot(to_mag, to_mag), 1e-6));
-        vec3 to_ice = vec3( 0.22, rc.crest_y + 0.14, 0.24) - p;
+        vec3 to_ice = vec3( 0.22, crest_y + 0.14, 0.24) - p;
         float d2_ice = dot(to_ice, to_ice) + 0.18;
         vec3 l_ice = to_ice * inversesqrt(max(dot(to_ice, to_ice), 1e-6));
 
         vec3 p_loc = p;
         int  half_id = 0;
-        if ((rc.mask & 4u) != 0u && dot(p - rc.lb_pos, p - rc.lb_pos) < 0.8836) {
-            p_loc = p - rc.lb_pos;
-            p_loc.xy = rc.lb_rxy * p_loc.xy;
-            p_loc.xz = rc.lb_rxz * p_loc.xz;
+        if ((mask & 4u) != 0u && dot(p - lb_pos, p - lb_pos) < 0.8836) {
+            p_loc = p - lb_pos;
+            vec2 plxy = rot2_cs(p_loc.xy, lb_rot.xy);
+            p_loc = vec3(plxy.x, plxy.y, p_loc.z);
+            vec2 plxz = rot2_cs(p_loc.xz, lb_rot.zw);
+            p_loc = vec3(plxz.x, p_loc.y, plxz.y);
             half_id = -1;
-        } else if ((rc.mask & 8u) != 0u && dot(p - rc.rb_pos, p - rc.rb_pos) < 0.8836) {
-            p_loc = p - rc.rb_pos;
-            p_loc.xy = rc.rb_rxy * p_loc.xy;
-            p_loc.xz = rc.rb_rxz * p_loc.xz;
+        } else if ((mask & 8u) != 0u && dot(p - rb_pos, p - rb_pos) < 0.8836) {
+            p_loc = p - rb_pos;
+            vec2 plxy = rot2_cs(p_loc.xy, rb_rot.xy);
+            p_loc = vec3(plxy.x, plxy.y, p_loc.z);
+            vec2 plxz = rot2_cs(p_loc.xz, rb_rot.zw);
+            p_loc = vec3(plxz.x, p_loc.y, plxz.y);
             half_id = 1;
         }
 
         /* Blown-apart cleaved inner volcanic cliff (strictly inner-facing normal + proximity to cleft!) */
         vec3 n_loc = n;
         if (half_id < 0) {
-            n_loc.xy = rc.lb_rxy * n_loc.xy;
-            n_loc.xz = rc.lb_rxz * n_loc.xz;
+            vec2 nlxy = rot2_cs(n_loc.xy, lb_rot.xy);
+            n_loc = vec3(nlxy.x, nlxy.y, n_loc.z);
+            vec2 nlxz = rot2_cs(n_loc.xz, lb_rot.zw);
+            n_loc = vec3(nlxz.x, n_loc.y, nlxz.y);
         } else if (half_id > 0) {
-            n_loc.xy = rc.rb_rxy * n_loc.xy;
-            n_loc.xz = rc.rb_rxz * n_loc.xz;
+            vec2 nlxy = rot2_cs(n_loc.xy, rb_rot.xy);
+            n_loc = vec3(nlxy.x, nlxy.y, n_loc.z);
+            vec2 nlxz = rot2_cs(n_loc.xz, rb_rot.zw);
+            n_loc = vec3(nlxz.x, n_loc.y, nlxz.y);
         }
-        float inner_face = (half_id != 0) ? smoothstep(0.10, -0.38, n_loc.x * float(half_id)) : 0.0;
-        float cleaved = (half_id != 0) ? (1.0 - smoothstep(0.05, 0.32, abs(p_loc.x))) * inner_face * rc.shatter_t : 0.0;
+        float inner_face = (half_id != 0) ? (1.0 - smoothstep(-0.38, 0.10, n_loc.x * float(half_id))) : 0.0;
+        float cleaved = (half_id != 0) ? (1.0 - smoothstep(0.05, 0.32, abs(p_loc.x))) * inner_face * shatter_t : 0.0;
 
         /* 3-octave domain-warped ridged FBM -> sharp angular fractured volcanic stone relief! */
         vec4 rock = fbm_rock_grad(p_loc, gpu_tier);
@@ -779,9 +820,9 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
         vec4 pit_hi = vnoise3_grad(p_loc * 34.0 + rock.yzw * 0.015);
         vec4 pit_cl = vnoise3_grad(p_loc * 9.5  + vec3(6.2, 1.9, 4.7));
         vec4 crk_n  = vnoise3_grad(p_loc * 6.2  + pit_cl.yzw * 0.14 + vec3(2.4, 8.1, 3.7));
-        float stress_crack = (1.0 - smoothstep(0.0, 0.048 + 0.024 * cleaved, abs(crk_n.x - 0.50))) * rc.shatter_t;
-        float pore_mask = smoothstep(0.28, 0.05, pit_hi.x) * smoothstep(0.26, 0.78, pit_cl.x);
-        float micro_cav = smoothstep(0.32 + 0.12 * cleaved, 0.08, rock.x);
+        float stress_crack = (1.0 - smoothstep(0.0, 0.048 + 0.024 * cleaved, abs(crk_n.x - 0.50))) * shatter_t;
+        float pore_mask = (1.0 - smoothstep(0.05, 0.28, pit_hi.x)) * smoothstep(0.26, 0.78, pit_cl.x);
+        float micro_cav = 1.0 - smoothstep(0.08, 0.32 + 0.12 * cleaved, rock.x);
         float cavity    = clamp(max(max(pore_mask * 0.85, micro_cav * (0.65 + 0.32 * cleaved)), stress_crack * 0.98), 0.0, 1.0);
         float cav_ao    = 1.0 - mix(0.82, 0.92, cleaved) * cavity;
 
@@ -793,11 +834,15 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
                  - pit_hi.yzw * (pore_mask * (0.014 + 0.010 * cleaved))
                  + crk_n.yzw * (crk_sign * stress_crack * (0.32 + 0.24 * cleaved));
         if (half_id < 0) {
-            g_w.xz = transpose(rc.lb_rxz) * g_w.xz;
-            g_w.xy = transpose(rc.lb_rxy) * g_w.xy;
+            vec2 gwxz = rot2_cs_inv(g_w.xz, lb_rot.zw);
+            g_w = vec3(gwxz.x, g_w.y, gwxz.y);
+            vec2 gwxy = rot2_cs_inv(g_w.xy, lb_rot.xy);
+            g_w = vec3(gwxy.x, gwxy.y, g_w.z);
         } else if (half_id > 0) {
-            g_w.xz = transpose(rc.rb_rxz) * g_w.xz;
-            g_w.xy = transpose(rc.rb_rxy) * g_w.xy;
+            vec2 gwxz = rot2_cs_inv(g_w.xz, rb_rot.zw);
+            g_w = vec3(gwxz.x, g_w.y, gwxz.y);
+            vec2 gwxy = rot2_cs_inv(g_w.xy, rb_rot.xy);
+            g_w = vec3(gwxy.x, gwxy.y, g_w.z);
         }
         vec3 g_tan = g_w - n * dot(g_w, n);
         vec3 nb = normalize(n - g_tan * mix(0.85, 1.48, cleaved));
@@ -811,7 +856,7 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
         vec3 base_stone  = mix(dark_basalt, mid_basalt, smoothstep(0.18, 0.82, rock.x));
         base_stone = mix(base_stone, iron_ash, smoothstep(0.52, 0.88, pit_cl.x) * 0.35);
         float shear_fac  = smoothstep(0.46, 0.84, rock.x) * cleaved;
-        float scorch_fac = smoothstep(0.48, 0.16, rock.x) * cleaved;
+        float scorch_fac = (1.0 - smoothstep(0.16, 0.48, rock.x)) * cleaved;
         base_stone = mix(base_stone, scorch_dark, scorch_fac * 0.82);
         base_stone = mix(base_stone, shear_ridge, shear_fac * 0.72);
 
@@ -847,27 +892,27 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
         /* UE5 Split-Sum HDR IBL (Diffuse Irradiance + Roughness-Attenuated Fresnel Specular!) */
         vec3 refl_dir = reflect(-v, nb);
         float F_ibl = 0.04 + (max(1.0 - rough, 0.04) - 0.04) * fv_u5;
-        vec3 env_diff = eval_hdr_env(nb, 1.0, rc.lava_ignite);
-        vec3 env_spec = eval_hdr_env(refl_dir, rough, rc.lava_ignite);
+        vec3 env_diff = eval_hdr_env(nb, 1.0, lava_ignite);
+        vec3 env_spec = eval_hdr_env(refl_dir, rough, lava_ignite);
         rad += (albedo * env_diff * (1.0 - F_ibl) + env_spec * F_ibl) * 0.95;
 
         /* Apply BOTH true raymarched SDF AO and micro-cavity occlusion */
         rad *= ao * cav_ao;
 
         /* Physical radiant heat bleed along molten underside (guarded to lower stone near crescent!) */
-        if (rc.lava_ignite > 0.02 && p.y < 0.05) {
+        if (lava_ignite > 0.02 && p.y < 0.05) {
             float d_lav = sd_lava_crescent(p, 1.0);
-            float heat_prox = exp(-max(d_lav, 0.0) * 5.2) * rc.lava_ignite;
+            float heat_prox = exp(-max(d_lav, 0.0) * 5.2) * lava_ignite;
             float hot_crack = max(cavity * max(-nb.y * 0.70 + 0.30, 0.0), stress_crack * 0.95) * heat_prox;
             rad += blackbody_lin(1050.0 + 1950.0 * hot_crack) * hot_crack * 1.15;
         }
 
         /* Subtle smoldering hairline ember fissures strictly inside the blown-apart inner stone cliff */
-        if (cleaved > 0.01 && rc.lava_ignite > 0.05) {
+        if (cleaved > 0.01 && lava_ignite > 0.05) {
             float blast_core = exp(-dot(p_loc.yz - vec2(-0.10, 0.02), p_loc.yz - vec2(-0.10, 0.02)) * 2.6);
             float side_bias  = (half_id < 0) ? 0.95 : 0.32;
             float hairline   = stress_crack * stress_crack;
-            float ember_e    = clamp(hairline * cleaved * (0.28 + 0.72 * blast_core) * side_bias * rc.lava_ignite, 0.0, 1.0);
+            float ember_e    = clamp(hairline * cleaved * (0.28 + 0.72 * blast_core) * side_bias * lava_ignite, 0.0, 1.0);
             rad += blackbody_lin(1050.0 + 1500.0 * ember_e) * ember_e * 0.85;
         }
         return rad;
@@ -889,7 +934,7 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
         vec3 crust_alb = vec3(0.018, 0.012, 0.011);
         vec3 crust_rad = pbr_rock_light(nb, v, l_key, crust_alb, 0.56, col_key_light) * sh_key
                        + pbr_rock_light(nb, v, l_rim, crust_alb, 0.44, col_rim_light)
-                       + eval_hdr_env(reflect(-v, nb), 0.46, rc.lava_ignite) * (0.05 + 0.20 * u_m2 * u_m2);
+                       + eval_hdr_env(reflect(-v, nb), 0.46, lava_ignite) * (0.05 + 0.20 * u_m2 * u_m2);
 
         /* Deep molten core emission: charred crust -> crimson edge -> blazing orange -> golden-white core */
         float core_temp = clamp(vein * 1.02 + tip_heat * 0.52 + bevel_edge * 0.36, 0.0, 1.22);
@@ -901,12 +946,12 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
     } else if (mat_id < 3.5) {
         /* ---------- Material 3: Photorealistic Carved Refractive Glacial Ice (IOR 1.31) ---------- */
         vec3 refr = refract(rd, n, 1.0 / 1.31);
-        vec3 col_lava_light = vec3(4.5, 0.80, 0.06) * (0.015 + 1.35 * rc.lava_ignite);
+        vec3 col_lava_light = vec3(4.5, 0.80, 0.06) * (0.015 + 1.35 * lava_ignite);
         const vec3 col_magma_light = vec3(3.1, 0.56, 0.04);
         vec3 to_lava = vec3(0.0, -1.04, 0.08) - p;
         float d2_lava = dot(to_lava, to_lava) + 0.22;
         vec3 l_lava = to_lava * inversesqrt(max(dot(to_lava, to_lava), 1e-6));
-        vec3 to_mag = vec3(-0.22, rc.crest_y + 0.10, 0.24) - p;
+        vec3 to_mag = vec3(-0.22, crest_y + 0.10, 0.24) - p;
         float d2_mag = dot(to_mag, to_mag) + 0.18;
         vec3 l_mag = to_mag * inversesqrt(max(dot(to_mag, to_mag), 1e-6));
 
@@ -934,14 +979,14 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
         vec3 transmit    = exp(-sigma_a * thickness * 1.40);
 
         /* Internal refracted light + subtle warm firelight subsurface scatter from adjacent magma blade */
-        vec3 env_refr   = eval_hdr_env(refr, 0.25, rc.lava_ignite);
+        vec3 env_refr   = eval_hdr_env(refr, 0.25, lava_ignite);
         vec3 ice_body   = (vec3(0.035, 0.42, 1.05) * (0.65 + 0.55 * frost_cloud) + env_refr * 0.55) * transmit * (0.45 + 0.55 * ao);
         vec3 ice_sheets = vec3(0.58, 1.35, 2.05) * sheet * (0.45 + 0.55 * transmit);
         /* Thin translucent edge scatter catching overhead & magma light */
         ice_body += vec3(0.18, 0.82, 1.48) * bevel_edge * 0.32;
 
         /* Crisp mirror-gloss HDR IBL environment reflections + direct fire/key specular glints */
-        vec3 env_refl = eval_hdr_env(reflect(-v, ni), 0.06, rc.lava_ignite) * 1.45;
+        vec3 env_refl = eval_hdr_env(reflect(-v, ni), 0.06, lava_ignite) * 1.45;
         vec3 spec_col = vec3(0.0);
         spec_col += vec3(1.25, 1.62, 2.15) * ggx_spec(ni, v, l_key, 0.045) * 1.65 * sh_key;
         spec_col += vec3(1.10, 1.50, 2.05) * ggx_spec(ni, v, l_rim, 0.040) * 2.10;
@@ -957,10 +1002,10 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
         float center_hot = exp(-dot(p.xy - vec2(0.0, -1.06), p.xy - vec2(0.0, -1.06)) * 8.5);
         /* Dripping liquid magma droplets glow intensely hotter (2400K-3000K) & mirror-glossier than cooled crust */
         float is_drip = 0.0;
-        if ((rc.mask & 32768u) != 0u) {
-            float d_cres_here = sd_lava_crescent(p, rc.lava_ignite);
-            float d_drip_here = sd_magma_drips(p, tm, rc.lava_ignite);
-            is_drip = smoothstep(0.025, -0.015, d_drip_here - d_cres_here);
+        if ((mask & 32768u) != 0u) {
+            float d_cres_here = sd_lava_crescent(p, lava_ignite);
+            float d_drip_here = sd_magma_drips(p, tm, lava_ignite);
+            is_drip = 1.0 - smoothstep(-0.015, 0.025, d_drip_here - d_cres_here);
         }
 
         vec3 g_tan = mf.yzw - n * dot(mf.yzw, n);
@@ -969,16 +1014,16 @@ vec3 shade_surface(vec3 p, vec3 n, vec3 rd, float mat_id, float tm, float gpu_ti
 
         vec3 crust_alb = vec3(0.016, 0.011, 0.010);
         vec3 crust_rad = pbr_rock_light(nb, v, l_key, crust_alb, 0.62, col_key_light)
-                       + eval_hdr_env(reflect(-v, nb), mix(0.52, 0.10, is_drip), rc.lava_ignite) * mix(0.12, 0.55, is_drip);
+                       + eval_hdr_env(reflect(-v, nb), mix(0.52, 0.10, is_drip), lava_ignite) * mix(0.12, 0.55, is_drip);
         /* Glossy liquid surface-tension specular highlight on viscous molten magma droplets */
         vec3 drip_gloss = vec3(1.15, 0.72, 0.36) * (ggx_spec(nb, v, l_key, 0.08) * 0.50 + ggx_spec(nb, v, l_rim, 0.10) * 0.35) * is_drip;
 
         /* Physical thermal gradient on dripping magma: cooling crimson-orange outer skin -> blazing 2500K golden core */
-        float drip_temp = clamp((0.14 + 0.62 * pow(ndv_l, 1.45) + vein * 0.16) * rc.lava_ignite, 0.0, 0.96);
-        vec3 drip_molten = blackbody_lin(960.0 + 2150.0 * drip_temp) * (0.30 + 0.62 * rc.lava_ignite) + drip_gloss;
+        float drip_temp = clamp((0.14 + 0.62 * pow(ndv_l, 1.45) + vein * 0.16) * lava_ignite, 0.0, 0.96);
+        vec3 drip_molten = blackbody_lin(960.0 + 2150.0 * drip_temp) * (0.30 + 0.62 * lava_ignite) + drip_gloss;
 
-        float temp = clamp((vein * 0.96 + center_hot * 0.48) * rc.lava_ignite, 0.0, 1.22);
-        vec3 molten = blackbody_lin(960.0 + 2320.0 * temp) * (0.34 + 0.88 * rc.lava_ignite);
+        float temp = clamp((vein * 0.96 + center_hot * 0.48) * lava_ignite, 0.0, 1.22);
+        vec3 molten = blackbody_lin(960.0 + 2320.0 * temp) * (0.34 + 0.88 * lava_ignite);
         float molten_mask = smoothstep(0.18, 0.68, vein + center_hot * 0.36);
         vec3 cres_col = mix(crust_rad + molten * 0.10, molten, molten_mask);
         return mix(cres_col, drip_molten + crust_rad * 0.35, is_drip);
@@ -1158,7 +1203,7 @@ vec3 eval_lightning(vec2 uv_cam, float tm, float lava_ignite, float reduced_moti
 
         float env1 = exp(-pow((lt - 0.032) / 0.018, 2.0));
         float env2 = exp(-pow((lt - 0.076) / 0.019, 2.0)) * 0.70;
-        float env  = max(env1, env2) * smoothstep(0.0, 0.008, lt) * smoothstep(0.115, 0.088, lt);
+        float env  = max(env1, env2) * smoothstep(0.0, 0.008, lt) * (1.0 - smoothstep(0.088, 0.115, lt));
         if (env < 0.01) continue;
 
         vec2  ab   = b - a;
@@ -1204,7 +1249,7 @@ void main() {
     if (max_cr > 0.5) {
         vec2 ch = max((u_clip_rect.zw - u_clip_rect.xy) * 0.5, vec2(0.5));
         float dc = sd_rbox(v_screen_px - (u_clip_rect.xy + ch), ch, u_clip_radii);
-        clip_mask = smoothstep(0.6, -0.6, dc);
+        clip_mask = 1.0 - smoothstep(-0.6, 0.6, dc);
         if (clip_mask <= 0.001) discard;
     } else if (v_screen_px.x < u_clip_rect.x || v_screen_px.y < u_clip_rect.y ||
                v_screen_px.x > u_clip_rect.z || v_screen_px.y > u_clip_rect.w) {
@@ -1217,7 +1262,7 @@ void main() {
     float max_r = max(max(u_radii.x, u_radii.y), max(u_radii.z, u_radii.w));
     if (max_r > 0.5) {
         float d_box = sd_rbox(v_local_px - half_sz, half_sz, u_radii);
-        r_mask = smoothstep(0.6, -0.6, d_box);
+        r_mask = 1.0 - smoothstep(-0.6, 0.6, d_box);
         if (r_mask <= 0.001) discard;
     }
     float mask = clip_mask * r_mask;
@@ -1268,59 +1313,50 @@ void main() {
     float outer_r = (crest_y > 0.5) ? (2.15 + crest_y) : 1.98;
     vec2  b_scene = isect_sphere(ro, rd, vec3(0.0, -0.08, 0.0), outer_r);
     if (b_scene.y > max(b_scene.x, 0.05)) {
-        RayCtx rc;
-        rc.mask        = 0u;
-        rc.crest_y     = crest_y;
-        rc.lava_ignite = lava_ignite;
-        rc.shatter_t   = shatter_t;
-        rc.tm          = tm;
+        uint mask = 0u;
         vec4 lb = u_params[3];
         vec4 rb = u_params[4];
-        rc.lb_pos = lb.xyz;
-        rc.rb_pos = rb.xyz;
-        rc.lb_rxy = rot2(-lb.w);
-        rc.lb_rxz = rot2(shatter_t * 0.18);
-        rc.rb_rxy = rot2(-rb.w);
-        rc.rb_rxz = rot2(-shatter_t * 0.18);
+        vec4 lb_rot = vec4(cos(-lb.w), sin(-lb.w), cos(shatter_t * 0.18),  sin(shatter_t * 0.18));
+        vec4 rb_rot = vec4(cos(-rb.w), sin(-rb.w), cos(-shatter_t * 0.18), sin(-shatter_t * 0.18));
 
         float t_min = 1e6;
         float t_max = 0.0;
 
         vec2 bm = isect_aabb(ro, inv_rd, vec3(-0.24, crest_y + 0.14, 0.05), vec3(0.24, 1.06, 0.14));
         if (bm.y > max(bm.x, 0.05)) {
-            rc.mask |= 1u;
+            mask |= 1u;
             t_min = min(t_min, max(bm.x, 0.05));
             t_max = max(t_max, bm.y);
         }
         vec2 bi = isect_aabb(ro, inv_rd, vec3(0.16, crest_y + 0.14, 0.05), vec3(0.30, 1.06, 0.14));
         if (bi.y > max(bi.x, 0.05)) {
-            rc.mask |= 2u;
+            mask |= 2u;
             t_min = min(t_min, max(bi.x, 0.05));
             t_max = max(t_max, bi.y);
         }
         vec2 bl = isect_sphere(ro, rd, lb.xyz, 0.94);
         if (bl.y > max(bl.x, 0.05)) {
-            rc.mask |= 4u;
+            mask |= 4u;
             t_min = min(t_min, max(bl.x, 0.05));
             t_max = max(t_max, bl.y);
         }
         vec2 br = isect_sphere(ro, rd, rb.xyz, 0.94);
         if (br.y > max(br.x, 0.05)) {
-            rc.mask |= 8u;
+            mask |= 8u;
             t_min = min(t_min, max(br.x, 0.05));
             t_max = max(t_max, br.y);
         }
         if (lava_ignite > 0.02) {
             vec2 blav = isect_aabb(ro, inv_rd, vec3(0.0, -0.80, 0.02), vec3(1.18, 0.44, 0.16));
             if (blav.y > max(blav.x, 0.05)) {
-                rc.mask |= 16u;
+                mask |= 16u;
                 t_min = min(t_min, max(blav.x, 0.05));
                 t_max = max(t_max, blav.y);
             }
             if (lava_ignite > 0.12) {
                 vec2 bdrip = isect_aabb(ro, inv_rd, vec3(0.0, -1.04, 0.04), vec3(0.54, 0.68, 0.14));
                 if (bdrip.y > max(bdrip.x, 0.05)) {
-                    rc.mask |= 32768u;
+                    mask |= 32768u;
                     t_min = min(t_min, max(bdrip.x, 0.05));
                     t_max = max(t_max, bdrip.y);
                 }
@@ -1333,14 +1369,14 @@ void main() {
                 float b_rad = (i == 6 || i == 7) ? 0.23 : 0.17;
                 vec2 bs = isect_sphere(ro, rd, sh.xyz, b_rad);
                 if (bs.y > max(bs.x, 0.05)) {
-                    rc.mask |= (1u << uint(5 + i));
+                    mask |= (1u << uint(5 + i));
                     t_min = min(t_min, max(bs.x, 0.05));
                     t_max = max(t_max, bs.y);
                 }
             }
         }
 
-        if (rc.mask != 0u) {
+        if (mask != 0u) {
             float t = t_min;
             float hit_mat = MAT_NONE;
             uint  hit_bit = 0u;
@@ -1348,7 +1384,7 @@ void main() {
             for (int i = 0; i < 36; i++) {
                 if (i >= max_steps || t > t_max) break;
                 vec3 p = ro + rd * t;
-                vec3 res = map_culled(p, rc);
+                vec3 res = map_culled(p, mask, lb_rot, rb_rot);
                 float d = res.x;
                 if (d < 0.0014 * t) {
                     hit_mat = res.y;
@@ -1362,10 +1398,9 @@ void main() {
             if (hit_mat > 0.5) {
                 vec3 hp = ro + rd * t;
                 /* Evaluate ONLY the single hit object for 4-tap normal estimation (2x-4x faster, 0% visual diff!) */
-                RayCtx rc_norm = rc;
-                rc_norm.mask = (hit_mat > 3.5) ? (rc.mask & (16u | 32768u)) : hit_bit;
-                vec3 hn = calc_normal(hp, 0.0014 * t, rc_norm);
-                col = shade_surface(hp, hn, rd, hit_mat, tm, gpu_tier, rc);
+                uint norm_mask = (hit_mat > 3.5) ? (mask & (16u | 32768u)) : hit_bit;
+                vec3 hn = calc_normal(hp, 0.0014 * t, norm_mask, lb_rot, rb_rot);
+                col = shade_surface(hp, hn, rd, hit_mat, tm, gpu_tier, mask, lb_rot, rb_rot);
             }
         }
     }
@@ -1385,7 +1420,7 @@ void main() {
         col += eval_lightning(uv_shifted, tm, lava_ignite, u_flags.y);
     }
 
-    float edge_v = smoothstep(1.38, 0.48, r_bg);
+    float edge_v = 1.0 - smoothstep(0.48, 1.38, r_bg);
     col = mix(bg_obsidian, col, clamp(edge_v * 0.85 + 0.15, 0.0, 1.0));
 
     col = agx_tonemap(col);

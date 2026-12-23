@@ -5,14 +5,7 @@
 #include <math.h>
 #include <string.h>
 
-#ifdef __wasm__
-#include "shaders/stonebreak_hero_web.h"
-#else
-#include "shaders/stonebreak_hero_src.h"
-static const uint32_t k_stonebreak_hero_frag_spv[] =
-#include "shaders/stonebreak_hero.frag.spv.h"
-;
-#endif
+#include "shaders/stonebreak_hero.h"
 
 #define SB_HERO_SHADER_NAME "stonebreak.hero_sdf"
 #define SB_SETTLED_TIME_SEC 5.2
@@ -69,50 +62,16 @@ static inline float sb_ease_in_pow(float t, float p) {
 }
 
 static inline ig_shader_t sb_hero_shader_register(ig_ctx_t *ctx) {
-    ig_shader_desc_t desc = {
-        .name             = SB_HERO_SHADER_NAME,
-#ifdef __wasm__
-        .spirv_words      = NULL,
-        .spirv_word_count = 0u,
-        .wgsl_src         = k_stonebreak_hero_wgsl,
-        .glsl_es300_src   = k_stonebreak_hero_webgl2,
-#else
-        .spirv_words      = k_stonebreak_hero_frag_spv,
-        .spirv_word_count = (uint32_t)(sizeof(k_stonebreak_hero_frag_spv) / sizeof(k_stonebreak_hero_frag_spv[0])),
-        .wgsl_src         = NULL,
-        .glsl_es300_src   = NULL,
-#endif
-    };
-    return ig_shader_register(ctx, &desc);
+    ig_shader_desc_t desc = ig_shader_desc_stonebreak_hero(SB_HERO_SHADER_NAME);
+    char err_buf[256];
+    err_buf[0] = '\0';
+    ig_shader_t sh = ig_shader_register_glsl(ctx, &desc, err_buf, sizeof(err_buf));
+    if (ig_shader_is_null(sh)) {
+        (void)err_buf;
+        return IG_SHADER_NULL;
+    }
+    return sh;
 }
-
-#ifndef __wasm__
-static inline ig_shader_t sb_hero_shader_apply_spirv(ig_ctx_t *ctx,
-                                                      const uint32_t *words,
-                                                      uint32_t word_count) {
-    ig_shader_desc_t desc = {
-        .name             = SB_HERO_SHADER_NAME,
-        .spirv_words      = words,
-        .spirv_word_count = word_count,
-        .wgsl_src         = NULL,
-        .glsl_es300_src   = NULL,
-    };
-    return ig_shader_register(ctx, &desc);
-}
-#else
-static inline ig_shader_t sb_hero_shader_apply_web(ig_ctx_t *ctx,
-                                                    const char *wgsl_src,
-                                                    const char *glsl_es300_src) {
-    ig_shader_desc_t desc = {
-        .name             = SB_HERO_SHADER_NAME,
-        .spirv_words      = NULL,
-        .spirv_word_count = 0u,
-        .wgsl_src         = wgsl_src ? wgsl_src : k_stonebreak_hero_wgsl,
-        .glsl_es300_src   = glsl_es300_src ? glsl_es300_src : k_stonebreak_hero_webgl2,
-    };
-    return ig_shader_register(ctx, &desc);
-}
-#endif
 
 /*
  * Advance 4-second cinematic arrival choreography & pack 96 uniform floats (24 x vec4).

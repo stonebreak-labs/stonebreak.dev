@@ -1,12 +1,10 @@
 # stonebreak.dev — Pure ISO C11 (Igni Native Vulkan + Freestanding WASM)
 
 IGNI_DIR      ?= ../igni
-IGNI          := $(IGNI_DIR)/bin/igni
-EMBED_STR     := $(IGNI_DIR)/bin/ig-embed-str
+IGNI          ?= $(IGNI_DIR)/bin/igni
 
 CC            ?= gcc
 CLANG         ?= clang
-GLSLC         ?= glslc
 PKG_CONF      ?= pkg-config
 WASM_LD       ?= $(shell command -v wasm-ld || { S=$$(rustc --print sysroot 2>/dev/null); [ -x "$$S/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld" ] && echo "$$S/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld -flavor wasm"; })
 
@@ -45,12 +43,10 @@ APP_BIN       := $(BIN_DIR)/stonebreak-dev
 MOD_SO        := $(BUILD_DIR)/stonebreak_mod.so
 WASM_OUT      := $(SITE_DIR)/stonebreak.wasm
 
-SPV_HDR       := $(SHADER_OUT)/stonebreak_hero.frag.spv.h
-SRC_HDR       := $(SHADER_OUT)/stonebreak_hero_src.h
-WEB_HDR       := $(SHADER_OUT)/stonebreak_hero_web.h
+HERO_HDR      := $(SHADER_OUT)/stonebreak_hero.h
 
-SHADERS_SRC   := shaders/stonebreak_hero.frag shaders/stonebreak_hero.wgsl shaders/stonebreak_hero_webgl2.frag
-C_HDRS        := src/stonebreak_shader.h src/stonebreak_scene.h src/stonebreak_compiler.h
+SHADERS_SRC   := shaders/stonebreak_hero.frag
+C_HDRS        := src/stonebreak_shader.h src/stonebreak_scene.h
 
 .PHONY: all native mod wasm site-assets lint verify audit verify-parity check clean workbench
 
@@ -59,28 +55,22 @@ all: native mod wasm
 $(BUILD_DIR) $(BIN_DIR) $(SHADER_OUT) $(SITE_DIR):
 	@mkdir -p $@
 
-$(SPV_HDR): shaders/stonebreak_hero.frag | $(SHADER_OUT)
-	$(GLSLC) -Os -mfmt=c $< -o $@
-
-$(SRC_HDR): shaders/stonebreak_hero.frag | $(SHADER_OUT)
-	$(EMBED_STR) $@ k_stonebreak_hero_glsl450 shaders/stonebreak_hero.frag
-
-$(WEB_HDR): shaders/stonebreak_hero.wgsl shaders/stonebreak_hero_webgl2.frag | $(SHADER_OUT)
-	$(EMBED_STR) $@ k_stonebreak_hero_wgsl shaders/stonebreak_hero.wgsl k_stonebreak_hero_webgl2 shaders/stonebreak_hero_webgl2.frag
+$(HERO_HDR): shaders/stonebreak_hero.frag | $(SHADER_OUT)
+	$(IGNI) shader compile $< --out $@ --prefix stonebreak_hero --wasm-from-glsl
 
 native: $(APP_BIN)
 
-$(APP_BIN): src/main.c $(C_HDRS) $(SPV_HDR) $(SRC_HDR) $(CORE_LIB) $(NATIVE_LIB) | $(BIN_DIR)
+$(APP_BIN): src/main.c $(C_HDRS) $(HERO_HDR) $(CORE_LIB) $(NATIVE_LIB) | $(BIN_DIR)
 	$(CC) $(NATIVE_CFLAGS) src/main.c $(NATIVE_LIB) $(CORE_LIB) -o $@ $(WL_LIBS)
 
 mod: $(MOD_SO)
 
-$(MOD_SO): src/stonebreak_mod.c $(C_HDRS) $(SPV_HDR) $(SRC_HDR) | $(BUILD_DIR)
+$(MOD_SO): src/stonebreak_mod.c $(C_HDRS) $(HERO_HDR) | $(BUILD_DIR)
 	$(CC) $(STRICT_C11) $(OPT) -fPIC -shared $(IGNI_INC) src/stonebreak_mod.c -o $@ -lm
 
 wasm: $(WASM_OUT) site-assets
 
-$(WASM_OUT): src/main.c $(C_HDRS) $(WEB_HDR) $(WASM_OBJS) | $(BUILD_DIR) $(SITE_DIR)
+$(WASM_OUT): src/main.c $(C_HDRS) $(HERO_HDR) $(WASM_OBJS) | $(BUILD_DIR) $(SITE_DIR)
 	@test -n "$(WASM_LD)" || { echo "ERROR: wasm-ld / rust-lld not found"; exit 1; }
 	$(CLANG) $(WASM_CFLAGS) -c src/main.c -o $(BUILD_DIR)/stonebreak_wasm.o
 	$(WASM_LD) $(WASM_LDFLAGS) \
@@ -97,7 +87,8 @@ site-assets: | $(SITE_DIR)
 	@touch $(SITE_DIR)/.nojekyll
 
 lint:
-	$(IGNI) lint --json src/main.c src/stonebreak_scene.h src/stonebreak_shader.h src/stonebreak_compiler.h src/stonebreak_mod.c
+	$(IGNI) lint --json src/main.c src/stonebreak_scene.h src/stonebreak_shader.h src/stonebreak_mod.c
+	$(IGNI) shader check --json $(SHADERS_SRC)
 
 verify: native
 	$(IGNI) verify --json --bin ./$(APP_BIN) --view "default:" \
