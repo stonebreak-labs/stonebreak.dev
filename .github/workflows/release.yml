@@ -158,7 +158,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config glslc \
+            build-essential clang lld pkg-config glslc \
             libwayland-dev libwayland-bin wayland-protocols \
             libvulkan-dev libxkbcommon-dev \
             libfreetype-dev libharfbuzz-dev libfontconfig-dev libpng-dev \
@@ -170,12 +170,14 @@ jobs:
           ARCH="${{ matrix.arch }}"
 
           make -C igni -j$(nproc) \
+            CC=clang \
             OPT="-Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables" \
             build/libigni_core.a \
             build/libigni_native.a \
             bin/igni
 
           make -j$(nproc) IGNI_DIR=igni \
+            CC=clang \
             OPT="-Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -Wl,--gc-sections -s" \
             native
 
