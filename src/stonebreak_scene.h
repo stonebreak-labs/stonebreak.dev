@@ -559,11 +559,11 @@ static void sb_shader_header_extra(ig_ctx_t *ctx, ig_node_t actions_row, void *u
         ig_node_t close_btn = ICON_BUTTON(
             .icon       = IG_ICON_CLOSE,
             .a11y_label = "Close live shader editor",
+            .tooltip    = "Close shader editor (Esc)",
             .variant    = IG_BTN_GHOST,
             .on_click   = sb_on_shader_close_click,
             .ud         = app);
         app->shader_close_btn = close_btn;
-        ig_tooltip_attach(tips, close_btn, "Close shader editor (Esc)");
     }
 }
 
@@ -658,6 +658,137 @@ static void sb_apply_route(ig_ctx_t *ctx, sb_app_t *app, const char *hash) {
     }
 }
 
+static void sb_mount_topbar(ig_ctx_t *ctx, sb_app_t *app,
+                            ig_sig_t topbar_bg_sig, ig_tooltip_mgr_t *tips) {
+    ig_node_t parent = ig_builder_parent(ctx);
+    MOUNT(ctx, parent) {
+        /* Floating Top Bar (animates in cleanly as the monolith settles) */
+        BOX(.layout = { .dir = IG_DIR_ROW, .align_x = IG_SPACE_BETWEEN, .align_y = IG_CENTER,
+                        .wrap = true, .gap = rem(0.65f),
+                        .pad = pad_xy_rem(1.35f, 0.95f),
+                        .w = pct(100.0f), .no_shrink = true },
+            .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = topbar_bg_sig, .z_index = 10,
+                        .opacity_sig = app->top_opacity_sig.sig },
+            .role   = IG_A11Y_ROLE_BANNER, .a11y_label = "Stonebreak Labs Header") {
+            app->topbar_node = ig_builder_parent(ctx);
+            ig_node_set_pointer_events(ctx, app->topbar_node, IG_PE_NONE);
+            ROW(.gap = rem(0.55f)) {
+                sb_build_brand_crest(ctx, ig_builder_parent(ctx), 1.55f);
+                TEXT("Stonebreak Labs", .role = IG_TYPE_H3, .fg_tok = IG_TOK_FG_PRIMARY);
+            }
+
+            ROW(.gap = rem(0.45f), .wrap = true) {
+                ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
+                ig_node_t built_btn = BUTTON(
+                    .label      = "Built with Igni " IGNI_VERSION_TAG,
+                    .a11y_label = "Built with Igni " IGNI_VERSION_TAG " — visit igni.stonebreak.dev",
+                    .href       = "https://igni.stonebreak.dev/",
+                    .icon       = IG_ICON_ZAP,
+                    .variant    = IG_BTN_TINTED,
+                    .tone       = IG_TONE_ACCENT);
+                app->built_btn = built_btn;
+                (void)ig_effect_create(ctx, sb_sync_built_btn_theme, app);
+                ig_tooltip_attach(tips, built_btn,
+                                  "Rendered in pure ISO C11 + WebAssembly via Igni " IGNI_VERSION_TAG);
+
+                ig_node_t replay_btn = BUTTON(
+                    .label      = "Replay",
+                    .a11y_label = "Replay 3D shatter entrance",
+                    .icon       = IG_ICON_PLAY,
+                    .variant    = IG_BTN_GHOST,
+                    .on_click   = sb_on_replay_click,
+                    .ud         = app);
+                ig_tooltip_attach(tips, replay_btn, "Replay the 4-second 3D arrival sequence");
+
+                ig_node_t shader_btn = ICON_BUTTON(
+                    .icon       = IG_ICON_SETTINGS,
+                    .a11y_label = "Open live 3D shader viewer and compiler",
+                    .tooltip    = "Live Shader Studio — View & compile the 3D shader",
+                    .variant    = IG_BTN_GHOST,
+                    .on_click   = sb_on_shader_toggle_click,
+                    .ud         = app);
+                app->shader_btn = shader_btn;
+            }
+        }
+    }
+}
+
+static void sb_mount_hero_dock(ig_ctx_t *ctx, sb_app_t *app,
+                               ig_sig_t dock_bg_sig, ig_sig_t quote_bg_sig) {
+    ig_node_t parent = ig_builder_parent(ctx);
+    MOUNT(ctx, parent) {
+        /* Bottom Frosted Obsidian Hero Dock (lush Kawase diffusion + subtle hairline rim) */
+        BOX(.layout = { .dir = IG_DIR_COL, .align_x = IG_CENTER,
+                        .w = pct(100.0f), .no_shrink = true,
+                        .pad = pad_xy_rem(0.75f, 0.72f) },
+            .style  = { .bg_tok = IG_TOK_NONE, .z_index = 10,
+                        .opacity_sig = app->hero_opacity_sig.sig }) {
+            ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
+            BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.85f),
+                            .w = pct(100.0f), .max_w = rem(42.0f),
+                            .pad = pad_xy_rem(1.25f, 1.08f) },
+                .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = dock_bg_sig,
+                            .radius_rem = 0.75f, .elev = IG_ELEV_2,
+                            .inner_rim = 0.145f, .backdrop_blur = 36.0f,
+                            .glass_crystal = false },
+                .role   = IG_A11Y_ROLE_NONE) {
+                BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.85f), .w = pct(100.0f) },
+                    .style  = { .bg_tok = IG_TOK_NONE },
+                    .role   = IG_A11Y_ROLE_MAIN, .a11y_label = "About Stonebreak Labs") {
+                    ROW(.gap = rem(0.50f), .wrap = true) {
+                        TEXT("Stonebreak Labs", .role = IG_TYPE_H2, .fg_tok = IG_TOK_FG_PRIMARY, .wrap = true);
+                        BADGE(.text = "Systems & Graphics",      .tone = IG_TONE_ACCENT);
+                        BADGE(.text = "AI-Native Tooling",       .tone = IG_TONE_WARNING);
+                        BADGE(.text = "Build-Time Verification", .tone = IG_TONE_SUCCESS);
+                    }
+
+                    /* Editorial tagline callout with molten-amber left accent bar */
+                    BOX(.layout = { .dir = IG_DIR_ROW, .align_y = IG_STRETCH,
+                                    .gap = rem(0.70f), .w = pct(100.0f),
+                                    .pad = pad_xy_rem(0.85f, 0.62f) },
+                        .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = quote_bg_sig,
+                                    .radius_rem = 0.45f }) {
+                        BOX(.layout = { .w = px(3.0f), .no_shrink = true },
+                            .style  = { .bg_tok = IG_TOK_WARNING_FG, .radius_rem = 0.2f }) {}
+                        COL(.fill = true) {
+                            TEXT("Hardware gets better every year, so why does software keep getting more bloated?",
+                                 .role = IG_TYPE_H3, .fg_tok = IG_TOK_FG_PRIMARY,
+                                 .wrap = true, .selectable = true);
+                        }
+                    }
+
+                    TEXT("An independent lab exploring handmade, AI-native systems software \xe2\x80\x94 collapsing the stack back to the machine with fast builds and strict build-time guarantees across performance, layout, accessibility, and correctness.",
+                         .role = IG_TYPE_BODY, .fg_tok = IG_TOK_FG_SECONDARY,
+                         .wrap = true, .selectable = true);
+
+                    BOX(.layout = { .dir = IG_DIR_ROW, .gap = rem(0.55f), .wrap = true,
+                                    .w = pct(100.0f), .pad = { .top = rem(0.18f) } },
+                        .style  = { .bg_tok = IG_TOK_NONE },
+                        .role   = IG_A11Y_ROLE_NAVIGATION, .a11y_label = "Primary Links") {
+                        BUTTON(.label = "Explore Igni", .href = "https://igni.stonebreak.dev/",
+                               .icon = IG_ICON_ARROW_RIGHT, .variant = IG_BTN_SOLID);
+                        BUTTON(.label = "GitHub", .href = "https://github.com/stonebreak-labs",
+                               .icon = IG_ICON_EXTERNAL_LINK, .variant = IG_BTN_SURFACE);
+                        BUTTON(.label = "hello@stonebreak.dev", .href = "mailto:hello@stonebreak.dev",
+                               .icon = IG_ICON_MESSAGE, .variant = IG_BTN_GHOST, .tone = IG_TONE_ACCENT);
+                    }
+                }
+
+                /* Whisper-clean quiet copyright & license caption */
+                BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.42f),
+                                .w = pct(100.0f), .pad = { .top = rem(0.10f) } },
+                    .style  = { .bg_tok = IG_TOK_NONE },
+                    .role   = IG_A11Y_ROLE_CONTENTINFO, .a11y_label = "Site Footer") {
+                    BOX(.layout = { .w = pct(100.0f), .h = px(1.0f) },
+                        .style  = { .bg_tok = IG_TOK_BORDER_SUBTLE, .opacity = 0.55f }) {}
+                    TEXT("\xC2\xA9 2026 Stonebreak Labs  \xC2\xB7  MIT License",
+                         .role = IG_TYPE_SMALL, .fg_tok = IG_TOK_FG_TERTIARY, .wrap = true);
+                }
+            }
+        }
+    }
+}
+
 static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_app_t *app) {
     if (!ctx || !app) return;
     app->win = win;
@@ -748,55 +879,8 @@ static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_ap
             ig_node_on(ctx, app->canvas_node, IG_EV_POINTER_UP,   false, sb_on_canvas_pointer_up,   app);
             ig_node_on(ctx, app->canvas_node, IG_EV_DBLCLICK,     false, sb_on_canvas_dblclick,     app);
 
-            /* 2. Floating Top Bar (animates in cleanly as the monolith settles) */
-            BOX(.layout = { .dir = IG_DIR_ROW, .align_x = IG_SPACE_BETWEEN, .align_y = IG_CENTER,
-                            .wrap = true, .gap = rem(0.65f),
-                            .pad = pad_xy_rem(1.35f, 0.95f),
-                            .w = pct(100.0f), .no_shrink = true },
-                .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = topbar_bg_sig, .z_index = 10,
-                            .opacity_sig = app->top_opacity_sig.sig },
-                .role   = IG_A11Y_ROLE_BANNER, .a11y_label = "Stonebreak Labs Header") {
-                app->topbar_node = ig_builder_parent(ctx);
-                ig_node_set_pointer_events(ctx, app->topbar_node, IG_PE_NONE);
-                ROW(.gap = rem(0.55f)) {
-                    sb_build_brand_crest(ctx, ig_builder_parent(ctx), 1.55f);
-                    TEXT("Stonebreak Labs", .role = IG_TYPE_H3, .fg_tok = IG_TOK_FG_PRIMARY);
-                }
-
-                ROW(.gap = rem(0.45f), .wrap = true) {
-                    ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
-                    ig_node_t built_btn = BUTTON(
-                        .label      = "Built with Igni",
-                        .a11y_label = "Built with Igni — visit igni.stonebreak.dev",
-                        .href       = "https://igni.stonebreak.dev/",
-                        .icon       = IG_ICON_ZAP,
-                        .variant    = IG_BTN_TINTED,
-                        .tone       = IG_TONE_ACCENT);
-                    app->built_btn = built_btn;
-                    (void)ig_effect_create(ctx, sb_sync_built_btn_theme, app);
-                    ig_tooltip_attach(tips, built_btn,
-                                      "Rendered in pure ISO C11 + WebAssembly via Igni");
-
-                    ig_node_t replay_btn = BUTTON(
-                        .label      = "Replay",
-                        .a11y_label = "Replay 3D shatter entrance",
-                        .icon       = IG_ICON_PLAY,
-                        .variant    = IG_BTN_GHOST,
-                        .on_click   = sb_on_replay_click,
-                        .ud         = app);
-                    ig_tooltip_attach(tips, replay_btn, "Replay the 4-second 3D arrival sequence");
-
-                    ig_node_t shader_btn = ICON_BUTTON(
-                        .icon       = IG_ICON_SETTINGS,
-                        .a11y_label = "Open live 3D shader viewer and compiler",
-                        .variant    = IG_BTN_GHOST,
-                        .on_click   = sb_on_shader_toggle_click,
-                        .ud         = app);
-                    app->shader_btn = shader_btn;
-                    ig_tooltip_attach(tips, shader_btn,
-                                      "Live Shader Studio — View & compile the 3D shader");
-                }
-            }
+            /* 2. Floating Top Bar */
+            sb_mount_topbar(ctx, app, topbar_bg_sig, tips);
 
             /* Flexible spacer so the full-bleed 3D monument owns the center of the viewport */
             BOX(.layout = { .w = pct(100.0f), .min_h = rem(8.0f) },
@@ -804,75 +888,8 @@ static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_ap
                 ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
             }
 
-            /* 3. Bottom Frosted Obsidian Hero Dock (lush Kawase diffusion + subtle hairline rim) */
-            BOX(.layout = { .dir = IG_DIR_COL, .align_x = IG_CENTER,
-                            .w = pct(100.0f), .no_shrink = true,
-                            .pad = pad_xy_rem(0.75f, 0.72f) },
-                .style  = { .bg_tok = IG_TOK_NONE, .z_index = 10,
-                            .opacity_sig = app->hero_opacity_sig.sig }) {
-                ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
-                BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.85f),
-                                .w = pct(100.0f), .max_w = rem(42.0f),
-                                .pad = pad_xy_rem(1.25f, 1.08f) },
-                    .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = dock_bg_sig,
-                                .radius_rem = 0.75f, .elev = IG_ELEV_2,
-                                .inner_rim = 0.145f, .backdrop_blur = 36.0f,
-                                .glass_crystal = false },
-                    .role   = IG_A11Y_ROLE_NONE) {
-                    BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.85f), .w = pct(100.0f) },
-                        .style  = { .bg_tok = IG_TOK_NONE },
-                        .role   = IG_A11Y_ROLE_MAIN, .a11y_label = "About Stonebreak Labs") {
-                        ROW(.gap = rem(0.50f), .wrap = true) {
-                            TEXT("Stonebreak Labs", .role = IG_TYPE_H2, .fg_tok = IG_TOK_FG_PRIMARY, .wrap = true);
-                            BADGE(.text = "Systems & Graphics",      .tone = IG_TONE_ACCENT);
-                            BADGE(.text = "AI-Native Tooling",       .tone = IG_TONE_WARNING);
-                            BADGE(.text = "Build-Time Verification", .tone = IG_TONE_SUCCESS);
-                        }
-
-                        /* Editorial tagline callout with molten-amber left accent bar */
-                        BOX(.layout = { .dir = IG_DIR_ROW, .align_y = IG_STRETCH,
-                                        .gap = rem(0.70f), .w = pct(100.0f),
-                                        .pad = pad_xy_rem(0.85f, 0.62f) },
-                            .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = quote_bg_sig,
-                                        .radius_rem = 0.45f }) {
-                            BOX(.layout = { .w = px(3.0f), .no_shrink = true },
-                                .style  = { .bg_tok = IG_TOK_WARNING_FG, .radius_rem = 0.2f }) {}
-                            COL(.fill = true) {
-                                TEXT("Hardware gets better every year, so why does software keep getting more bloated?",
-                                     .role = IG_TYPE_H3, .fg_tok = IG_TOK_FG_PRIMARY,
-                                     .wrap = true, .selectable = true);
-                            }
-                        }
-
-                        TEXT("An independent lab exploring handmade, AI-native systems software \xe2\x80\x94 collapsing the stack back to the machine with fast builds and strict build-time guarantees across performance, layout, accessibility, and correctness.",
-                             .role = IG_TYPE_BODY, .fg_tok = IG_TOK_FG_SECONDARY,
-                             .wrap = true, .selectable = true);
-
-                        BOX(.layout = { .dir = IG_DIR_ROW, .gap = rem(0.55f), .wrap = true,
-                                        .w = pct(100.0f), .pad = { .top = rem(0.18f) } },
-                            .style  = { .bg_tok = IG_TOK_NONE },
-                            .role   = IG_A11Y_ROLE_NAVIGATION, .a11y_label = "Primary Links") {
-                            BUTTON(.label = "Explore Igni", .href = "https://igni.stonebreak.dev/",
-                                   .icon = IG_ICON_ARROW_RIGHT, .variant = IG_BTN_SOLID);
-                            BUTTON(.label = "GitHub", .href = "https://github.com/stonebreak-labs",
-                                   .icon = IG_ICON_EXTERNAL_LINK, .variant = IG_BTN_SURFACE);
-                            BUTTON(.label = "hello@stonebreak.dev", .href = "mailto:hello@stonebreak.dev",
-                                   .icon = IG_ICON_MESSAGE, .variant = IG_BTN_GHOST, .tone = IG_TONE_ACCENT);
-                        }
-                    }
-
-                    /* Whisper-clean quiet copyright & license caption */
-                    BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.42f),
-                                    .w = pct(100.0f), .pad = { .top = rem(0.10f) } },
-                        .style  = { .bg_tok = IG_TOK_NONE },
-                        .role   = IG_A11Y_ROLE_CONTENTINFO, .a11y_label = "Site Footer") {
-                        BOX(.layout = { .w = pct(100.0f), .h = px(1.0f) },
-                            .style  = { .bg_tok = IG_TOK_BORDER_SUBTLE, .opacity = 0.55f }) {}
-                        TEXT("\xC2\xA9 2026 Stonebreak Labs  \xC2\xB7  MIT License",
-                             .role = IG_TYPE_SMALL, .fg_tok = IG_TOK_FG_TERTIARY, .wrap = true);
-                    }
-                }
-            }
+            /* 3. Bottom Frosted Obsidian Hero Dock */
+            sb_mount_hero_dock(ctx, app, dock_bg_sig, quote_bg_sig);
 
             /* 4. Portal-Root-Contained Frosted Glass Right Side Drawer (Live Shader Viewer & Compiler) */
             {

@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Pinned to stonebreak-labs/igni v0.3.1 release tag
-  IGNI_REF: v0.3.1
+  # Pinned to stonebreak-labs/igni v0.4.0 release tag
+  IGNI_REF: v0.4.0
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
 jobs:
