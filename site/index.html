@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
   <title>Stonebreak Labs</title>
   <meta name="description" content="Stonebreak Labs — An independent lab exploring handmade, AI-native systems software with fast builds and strict build-time guarantees." />
   <link rel="canonical" href="https://stonebreak.dev/" />
@@ -74,6 +75,22 @@
       transition: opacity 0.25s ease;
     }
     #igni-status.ready { opacity: 0; visibility: hidden; }
+    .ig-skip-link {
+      position: fixed; left: 12px; top: 10px; z-index: 1000;
+      padding: 8px 14px; border-radius: 6px;
+      font: 600 13px/1.2 system-ui, sans-serif;
+      color: #0d1117; background: #38bdf8; text-decoration: none;
+      clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap;
+    }
+    .ig-skip-link:focus {
+      clip-path: none; width: auto; height: auto; overflow: visible;
+      outline: 2px solid #ffffff; outline-offset: 2px;
+    }
+    @media (prefers-color-scheme: light) {
+      #igni-status { color: #0f172a; background: #ffffff; border-color: rgba(15,23,42,0.14); }
+      .ig-skip-link { color: #ffffff; background: #0284c7; }
+      .ig-skip-link:focus { outline-color: #0f172a; }
+    }
   </style>
 </head>
 <body>
@@ -82,11 +99,12 @@
     100% Pure ISO C11 compiled to freestanding WebAssembly on Igni
     with a real-time 3D raymarched SDF shader (0 JS frameworks, 0 bundlers, 0 video files).
   -->
-  <main id="igni-main" aria-label="Stonebreak Labs">
-    <canvas id="igni-canvas" tabindex="0" role="application" aria-label="Stonebreak Labs interactive 3D hero" aria-owns="ig-a11y-root"></canvas>
+  <div id="igni-main" role="main" aria-label="Stonebreak Labs">
+    <a id="ig-skip-to-main" href="#igni-main" class="ig-skip-link">Skip to main content</a>
+    <canvas id="igni-canvas" tabindex="0" aria-label="Stonebreak Labs interactive 3D hero" aria-owns="ig-a11y-root"></canvas>
     <div id="ig-a11y-root" class="ig-a11y-overlay"></div>
     <div id="igni-status" role="status" aria-live="polite">Loading Stonebreak Labs…</div>
-  </main>
+  </div>
   <noscript>
     <div style="position:fixed;inset:0;z-index:10;overflow:auto;padding:2rem;background:#0d1117;color:#f1f3fa;font:400 16px/1.6 system-ui,sans-serif;">
       <div style="max-width:44rem;margin:0 auto;">

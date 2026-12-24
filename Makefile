@@ -93,7 +93,7 @@ lint:
 verify: native
 	$(IGNI) verify --json --bin ./$(APP_BIN) --view "default:" \
 		--viewports 390x844,760x620,1280x720,1920x1080 \
-		--dpi 1.0,1.25,1.5 --fonts 12,16,20 --themes dark
+		--dpi 1.0,1.25,1.5 --fonts 12,16,20 --themes dark,light
 
 audit: native
 	$(IGNI) audit --bin ./$(APP_BIN) --routes "#settled" --size 1280x720 --explore --json --screenshots-dir /tmp/stonebreak_audit

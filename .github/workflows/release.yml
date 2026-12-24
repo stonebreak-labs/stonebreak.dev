@@ -14,7 +14,7 @@ on:
         description: "Optional stonebreak-labs/igni git ref (branch, tag, or SHA) for dry runs"
         type: string
         required: false
-        default: "v0.3.0"
+        default: "v0.3.1"
 
 permissions:
   contents: write
@@ -26,8 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Pinned to stonebreak-labs/igni v0.3.0 release tag
-  IGNI_REF: v0.3.0
+  # Pinned to stonebreak-labs/igni v0.3.1 release tag
+  IGNI_REF: v0.3.1
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
 jobs:

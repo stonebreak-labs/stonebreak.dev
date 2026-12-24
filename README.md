@@ -24,8 +24,8 @@ One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a fre
 
 `stonebreak.dev` is a single-page C11 app using [Igni](https://igni.stonebreak.dev) directly, with no JS framework, no bundler, and no hero video. The same `src/` code builds as a native Wayland + Vulkan desktop app and as a freestanding `wasm32` (`-nostdlib`) page for GitHub Pages.
 
-- **3D SDF raymarcher (`shaders/stonebreak_hero.frag`):** Single-source Vulkan GLSL 450 fragment shader compiled with Igni `v0.3.0`'s `igni shader compile --wasm-from-glsl` (DEFLATE-packed SPIR-V on native, runtime-transpiled via `ig_shader_register_glsl()` into WebGPU WGSL and WebGL2 GLSL ES 3.00 in WebAssembly). Renders the fractured basalt monolith (ridged FBM rock normal detail, GGX specular, subsurface crack glow), blackbody magma (`950K` to `3200K`) lighting the surrounding stone, refractive glacial ice (`IOR 1.31` Fresnel + Beer-Lambert absorption), grid-tiled embers, AgX tone mapping, and blue-noise dithering.
-- **Interactive controls:** 360° click-drag orbit with momentum, intro replay, a live Shader Studio drawer that compiles edited GLSL 450 in place, `Ctrl+K` Command Palette, and `Ctrl+Shift+I` Element Inspector.
+- **3D SDF raymarcher (`shaders/stonebreak_hero.frag`):** Single-source Vulkan GLSL 450 fragment shader compiled with Igni `v0.3.1`'s `igni shader compile --wasm-from-glsl` (DEFLATE-packed SPIR-V on native, runtime-transpiled via `ig_shader_register_glsl()` into WebGPU WGSL and WebGL2 GLSL ES 3.00 in WebAssembly). Renders the fractured basalt monolith (ridged FBM rock normal detail, GGX specular, subsurface crack glow), blackbody magma (`950K` to `3200K`) lighting the surrounding stone, refractive glacial ice (`IOR 1.31` Fresnel + Beer-Lambert absorption), grid-tiled embers, AgX tone mapping, and blue-noise dithering.
+- **Interactive controls:** 360° click-drag orbit with momentum, intro replay, a live Shader Studio drawer that compiles edited GLSL 450 in place, `Ctrl+F` Find-in-Page, `Ctrl+K` Command Palette, and `Ctrl+Shift+I` Element Inspector.
 - **Runtime scaling & accessibility:** Animation transforms are computed once per frame in C11 and packed into 96 uniform floats. Dynamic resolution scaling steps down below 30 FPS on weaker GPUs, and `prefers-reduced-motion` or software renderers jump straight to the settled static frame.
 
 <a id="quick-start"></a>
@@ -60,7 +60,7 @@ sudo dnf install gcc clang lld glslc make pkgconf-pkg-config wayland-devel \
 git clone https://github.com/stonebreak-labs/igni.git
 git clone https://github.com/stonebreak-labs/stonebreak.dev.git
 
-# 2. Build Igni v0.3.0 libs, CLI tool, and wasm32 objects
+# 2. Build Igni v0.3.1 libs, CLI tool, and wasm32 objects
 make -C igni -j$(nproc) \
   build/libigni_core.a build/libigni_native.a \
   bin/igni \
@@ -89,7 +89,7 @@ Development and verification use Igni's `igni` CLI (no Node or Playwright):
 # Hot-reload workbench (watches src/ and shaders/)
 make workbench
 
-# Static lint, 36-case viewport/DPI/font WCAG matrix, and headless audit
+# Static lint, 72-case viewport/DPI/font/theme WCAG matrix, and headless audit
 make lint verify audit
 
 # Native Vulkan vs. Chromium/Gecko geometry, zoom-out DPR, and pixel parity check
