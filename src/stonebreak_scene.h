@@ -9,6 +9,7 @@ typedef struct {
     ig_win_t      win;
     ig_node_t     root_box;
     ig_node_t     canvas_node;
+    ig_node_t     topbar_node;
     ig_node_t     built_btn;
     ig_node_t     shader_btn;
     ig_node_t     shader_panel;
@@ -527,6 +528,15 @@ static void sb_sync_built_btn_theme(ig_ctx_t *ctx, void *ud) {
     pill.border_color = ig_rgba_a(btok->accent, is_dark ? 0.64f : 0.72f); /* ig-lint-ok: WCAG 1.4.11 >= 3:1 cyan pill border derived from accent token */
     pill.inner_rim    = 0.18f;
     ig_node_set_style(ctx, app->built_btn, &pill);
+
+    if (ig_node_is_alive(ctx, app->topbar_node)) {
+        const ig_style_t *tst = ig_node_get_style(ctx, app->topbar_node);
+        if (tst) {
+            ig_style_t bar = *tst;
+            bar.elev = is_dark ? IG_ELEV_0 : IG_ELEV_1;
+            ig_node_set_style(ctx, app->topbar_node, &bar);
+        }
+    }
 }
 
 static void sb_shader_header_extra(ig_ctx_t *ctx, ig_node_t actions_row, void *ud) {
@@ -669,6 +679,7 @@ static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_ap
 
     app->hero_shader         = sb_hero_shader_register(ctx);
     app->shader_doc          = IG_DOC_NULL;
+    app->topbar_node         = IG_NODE_NULL;
     app->built_btn           = IG_NODE_NULL;
     app->shader_panel        = IG_NODE_NULL;
     app->shader_close_btn    = IG_NODE_NULL;
@@ -745,7 +756,8 @@ static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_ap
                 .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = topbar_bg_sig, .z_index = 10,
                             .opacity_sig = app->top_opacity_sig.sig },
                 .role   = IG_A11Y_ROLE_BANNER, .a11y_label = "Stonebreak Labs Header") {
-                ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
+                app->topbar_node = ig_builder_parent(ctx);
+                ig_node_set_pointer_events(ctx, app->topbar_node, IG_PE_NONE);
                 ROW(.gap = rem(0.55f)) {
                     sb_build_brand_crest(ctx, ig_builder_parent(ctx), 1.55f);
                     TEXT("Stonebreak Labs", .role = IG_TYPE_H3, .fg_tok = IG_TOK_FG_PRIMARY);

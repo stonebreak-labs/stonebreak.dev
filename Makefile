@@ -91,7 +91,7 @@ lint:
 	$(IGNI) shader check --json $(SHADERS_SRC)
 
 verify: native
-	$(IGNI) verify --json --bin ./$(APP_BIN) --view "default:" \
+	$(IGNI) verify --json --bin ./$(APP_BIN) --view "settled:#settled" \
 		--viewports 390x844,760x620,1280x720,1920x1080 \
 		--dpi 1.0,1.25,1.5 --fonts 12,16,20 --themes dark,light
 
