@@ -8,7 +8,7 @@
 
 - **`src/`** — Pure ISO C11 application (`main.c`, `stonebreak_scene.h`, `stonebreak_shader.h`, `stonebreak_mod.c`) built directly on sibling **[Igni](../igni)** (`libigni_core.a` + `libigni_native.a` natively, freestanding `wasm32` objects for browser builds, and `IG_SHADER_PLAYGROUND` for live single-source GLSL 450 editing).
 - **`shaders/`** — Single-source GLSL 450 optical shaders (`stonebreak_hero.frag`), compiled via `../igni/bin/igni shader compile --wasm-from-glsl` into `build/shaders/stonebreak_hero.h` (DEFLATE-packed SPIR-V on native Vulkan, runtime-transpiled into WebGPU WGSL and WebGL2 GLSL ES 3.00 in WebAssembly). Never hand-edit generated headers under `build/shaders/`.
-- **`site/`** — Static GitHub Pages shell (`index.html`, `og-image.png`, `CNAME`, `.nojekyll`). Generated `stonebreak.wasm`, `igni_host.js`, and backend shaders are built by `make wasm` and gitignored.
+- **`site/`** — Static GitHub Pages shell (`index.html`, `og-image.png`, `CNAME`, `.nojekyll`). Generated `stonebreak.wasm`, split browser runtime JS modules (`igni_host.js`, `igni_webgpu.js`, `igni_webgl2.js`, `igni_web_os.js`), and backend shaders are built by `make wasm` and gitignored.
 - **`.github/workflows/`** — Automated CI (`ci.yml`), GitHub Pages deployment (`pages.yml`), and Linux release binaries (`release.yml`).
 
 ## Consumer Igni `v0.5.0` & `Makefile` Verification Loop

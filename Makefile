@@ -38,6 +38,9 @@ WASM_OPT_FLAGS := -Oz --enable-bulk-memory --enable-sign-ext --enable-nontrappin
 WASM_OBJS     := $(IGNI_DIR)/build/wasm/wasm_libc.o \
                  $(IGNI_DIR)/build/wasm/wasm_core_unity.o \
                  $(IGNI_DIR)/build/wasm/wasm_backend.o
+WASM_LIBS     := $(wildcard $(IGNI_DIR)/build/wasm/libigni_wasm_os.a \
+                            $(IGNI_DIR)/build/wasm/libigni_wasm_pic.a)
+WASM_HOST_JS  := igni_host.js igni_webgpu.js igni_webgl2.js igni_web_os.js
 
 APP_BIN       := $(BIN_DIR)/stonebreak-dev
 MOD_SO        := $(BUILD_DIR)/stonebreak_mod.so
@@ -48,7 +51,7 @@ HERO_HDR      := $(SHADER_OUT)/stonebreak_hero.h
 SHADERS_SRC   := shaders/stonebreak_hero.frag
 C_HDRS        := src/stonebreak_shader.h src/stonebreak_scene.h
 
-.PHONY: all native mod wasm site-assets lint verify audit verify-parity check clean workbench
+.PHONY: all native mod wasm site-assets lint verify audit doctor verify-parity check clean workbench
 
 all: native mod wasm
 
@@ -70,18 +73,21 @@ $(MOD_SO): src/stonebreak_mod.c $(C_HDRS) $(HERO_HDR) | $(BUILD_DIR)
 
 wasm: $(WASM_OUT) site-assets
 
-$(WASM_OUT): src/main.c $(C_HDRS) $(HERO_HDR) $(WASM_OBJS) | $(BUILD_DIR) $(SITE_DIR)
+$(WASM_OUT): src/main.c $(C_HDRS) $(HERO_HDR) $(WASM_OBJS) $(WASM_LIBS) | $(BUILD_DIR) $(SITE_DIR)
 	@test -n "$(WASM_LD)" || { echo "ERROR: wasm-ld / rust-lld not found"; exit 1; }
 	$(CLANG) $(WASM_CFLAGS) -c src/main.c -o $(BUILD_DIR)/stonebreak_wasm.o
 	$(WASM_LD) $(WASM_LDFLAGS) \
 		-z stack-size=1048576 --initial-memory=25165824 --max-memory=67108864 \
-		$(WASM_OBJS) $(BUILD_DIR)/stonebreak_wasm.o -o $@
+		$(WASM_OBJS) $(BUILD_DIR)/stonebreak_wasm.o $(WASM_LIBS) -o $@
 	@if command -v wasm-opt >/dev/null 2>&1; then wasm-opt $(WASM_OPT_FLAGS) "$@" -o "$@.opt" && mv "$@.opt" "$@"; fi
 	@ls -lh $@
 
 site-assets: | $(SITE_DIR)
 	@mkdir -p $(SITE_DIR)/shaders/webgpu $(SITE_DIR)/shaders/webgl2
 	@cp -f $(IGNI_DIR)/site/igni_host.js $(SITE_DIR)/igni_host.js
+	@for js in igni_webgpu.js igni_webgl2.js igni_web_os.js; do \
+		if [ -f "$(IGNI_DIR)/site/$$js" ]; then cp -f "$(IGNI_DIR)/site/$$js" "$(SITE_DIR)/$$js"; fi; \
+	done
 	@cp -f $(IGNI_DIR)/shaders/webgpu/*.wgsl $(SITE_DIR)/shaders/webgpu/
 	@cp -f $(IGNI_DIR)/shaders/webgl2/*.vert $(IGNI_DIR)/shaders/webgl2/*.frag $(SITE_DIR)/shaders/webgl2/
 	@touch $(SITE_DIR)/.nojekyll
@@ -98,6 +104,9 @@ verify: native
 audit: native
 	$(IGNI) audit --bin ./$(APP_BIN) --routes "#settled" --size 1280x720 --explore --json --screenshots-dir /tmp/stonebreak_audit
 
+doctor: wasm
+	$(IGNI) doctor --wasm $(SITE_DIR) --skip-native-deps --json
+
 verify-parity: native wasm
 	$(IGNI) verify --bin ./$(APP_BIN) --wasm $(SITE_DIR) \
 		--settled-hash "#settled" \
@@ -106,7 +115,8 @@ verify-parity: native wasm
 workbench: mod
 	$(IGNI) workbench --module $(MOD_SO) --watch src --watch shaders --build-cmd "make mod" --size 1280x760 --live
 
-check: lint verify audit
+check: lint native wasm verify audit doctor
+	$(IGNI) check ./$(APP_BIN) --routes "#settled" --stress-text --screenshots-dir /tmp/stonebreak_chk --json
 
 clean:
-	rm -rf $(BUILD_DIR) $(BIN_DIR) $(SITE_DIR)/stonebreak.wasm $(SITE_DIR)/igni_host.js $(SITE_DIR)/shaders
+	rm -rf $(BUILD_DIR) $(BIN_DIR) $(SITE_DIR)/stonebreak.wasm $(addprefix $(SITE_DIR)/,$(WASM_HOST_JS)) $(SITE_DIR)/shaders

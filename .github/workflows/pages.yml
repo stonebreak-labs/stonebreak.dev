@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Pinned to stonebreak-labs/igni v0.4.0 release tag
+  # Pinned to stonebreak-labs/igni release tag (flip to v0.5.0 once stonebreak-labs/igni v0.5.0 is tagged & pushed)
   IGNI_REF: v0.4.0
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
@@ -42,15 +42,21 @@ jobs:
 
       - name: Build Igni wasm32 objects & static musl CLI
         run: |
+          WASM_EXTRA=""
+          if grep -q "libigni_wasm_os.a" igni/Makefile; then
+            WASM_EXTRA="build/wasm/libigni_wasm_os.a build/wasm/libigni_wasm_pic.a"
+          fi
           make -C igni -j$(nproc) WASM_LD=wasm-ld \
             bin/musl/igni \
             build/wasm/wasm_libc.o \
             build/wasm/wasm_core_unity.o \
-            build/wasm/wasm_backend.o
+            build/wasm/wasm_backend.o \
+            ${WASM_EXTRA}
 
       - name: Build site/ freestanding WebAssembly bundle
         run: |
           make -j$(nproc) IGNI_DIR=igni IGNI=igni/bin/musl/igni WASM_LD=wasm-ld wasm
+          igni/bin/musl/igni doctor --wasm site --skip-native-deps --json
 
       - name: Verify Pages artifacts & custom domain files
         run: |
@@ -63,12 +69,17 @@ jobs:
           test -s site/sitemap.xml
           test -s site/stonebreak.wasm
           test -s site/igni_host.js
+          for js in igni_webgpu.js igni_webgl2.js igni_web_os.js; do
+            if [ -f "igni/site/${js}" ]; then
+              test -s "site/${js}"
+            fi
+          done
           test -s site/og-image.png
           test -d site/shaders/webgpu
           test -d site/shaders/webgl2
           WASM_BYTES=$(stat -c%s site/stonebreak.wasm)
           echo "site/stonebreak.wasm: ${WASM_BYTES} bytes (budget <= ${WASM_MAX_BYTES} bytes / 420 KiB)"
-          ls -lh site/stonebreak.wasm site/igni_host.js site/og-image.png
+          ls -lh site/stonebreak.wasm site/igni_*.js site/og-image.png
           test "${WASM_BYTES}" -le "${WASM_MAX_BYTES}"
 
       - name: Setup GitHub Pages

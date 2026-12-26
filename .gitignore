@@ -3,6 +3,9 @@ bin/
 .igni-comments.json
 site/stonebreak.wasm
 site/igni_host.js
+site/igni_webgpu.js
+site/igni_webgl2.js
+site/igni_web_os.js
 site/shaders/
 node_modules/
 dist/

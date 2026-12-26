@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pinned to stonebreak-labs/igni v0.4.0 release tag
+  # Pinned to stonebreak-labs/igni release tag (flip to v0.5.0 once stonebreak-labs/igni v0.5.0 is tagged & pushed)
   IGNI_REF: v0.4.0
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
@@ -49,23 +49,33 @@ jobs:
 
       - name: Build Igni core, native backend, tools & wasm32 objects
         run: |
+          WASM_EXTRA=""
+          if grep -q "libigni_wasm_os.a" igni/Makefile; then
+            WASM_EXTRA="build/wasm/libigni_wasm_os.a build/wasm/libigni_wasm_pic.a"
+          fi
           make -C igni -j$(nproc) WASM_LD=wasm-ld \
             build/libigni_core.a \
             build/libigni_native.a \
             bin/igni \
             build/wasm/wasm_libc.o \
             build/wasm/wasm_core_unity.o \
-            build/wasm/wasm_backend.o
+            build/wasm/wasm_backend.o \
+            ${WASM_EXTRA}
 
-      - name: Build native, Workbench module & freestanding WASM + lint & verify
+      - name: Build native, Workbench module & freestanding WASM + lint, verify & doctor
         run: |
           make -j$(nproc) IGNI_DIR=igni WASM_LD=wasm-ld all
-          make IGNI_DIR=igni lint verify
+          make IGNI_DIR=igni lint verify doctor
 
       - name: Verify WASM payload budget & static site assets
         run: |
           test -s site/stonebreak.wasm
           test -s site/igni_host.js
+          for js in igni_webgpu.js igni_webgl2.js igni_web_os.js; do
+            if [ -f "igni/site/${js}" ]; then
+              test -s "site/${js}"
+            fi
+          done
           test -s site/index.html
           test -s site/llms.txt
           test -s site/robots.txt
@@ -76,7 +86,7 @@ jobs:
           test "$(tr -d '[:space:]' < site/CNAME)" = "stonebreak.dev"
           WASM_BYTES=$(stat -c%s site/stonebreak.wasm)
           echo "site/stonebreak.wasm: ${WASM_BYTES} bytes (budget <= ${WASM_MAX_BYTES} bytes / 420 KiB)"
-          ls -lh site/stonebreak.wasm site/igni_host.js site/og-image.png
+          ls -lh site/stonebreak.wasm site/igni_*.js site/og-image.png
           test "${WASM_BYTES}" -le "${WASM_MAX_BYTES}"
 
       - name: Verify native-vs-browser parity (pure C11 igni verify --wasm, if Chromium is available)

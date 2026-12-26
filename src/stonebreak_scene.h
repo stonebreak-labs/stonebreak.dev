@@ -341,6 +341,8 @@ static void sb_replay_intro(ig_ctx_t *ctx, sb_app_t *app) {
     } else {
         app->sim.sim_time = 0.0;
         ig_set(ctx, app->animate_sig, true);
+        /* Release focus from header button before top chrome fades to 0 opacity */
+        ig_focus_set(ctx, IG_NODE_NULL);
     }
     sb_reset_orbit(ctx, app);
 }
