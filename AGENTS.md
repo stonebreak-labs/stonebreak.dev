@@ -15,11 +15,11 @@
 
 Use the sibling consumer CLI (`../igni/bin/igni`, override with `IGNI_DIR=/path/to/igni`) and `Makefile` targets:
 
-- **Orient:** `../igni/bin/igni index src --json`, `outline <file> --json`, `find <query> --json`, and `schema --compact`.
+- **Orient:** `../igni/bin/igni index src`, `outline <file>`, `refs <sym>`, `callers <fn>`, `signals`, `doc show <sym>`, and `schema --compact` (TOON default; `--json` opt-in).
 - **Build & Live Studio:** `make all` (`native`, `mod`, `wasm` — or `../igni/bin/igni build`), and `make workbench` (`../igni/bin/igni workbench --module build/stonebreak_mod.so --watch src --watch shaders --build-cmd "make mod" --live`).
 - **One-Shot Mechanical, Stress-Text & Shader Gates:**
-  - `make lint` (`../igni/bin/igni lint --strict-hygiene --json` on `src/*` + `../igni/bin/igni shader check --json shaders/stonebreak_hero.frag`).
-  - `../igni/bin/igni check ./bin/stonebreak-dev --stress-text --screenshots-dir /tmp/chk --json` (inspect `/tmp/chk/contact_sheet.png` plus 1:1 Dark/Light crops via `read_file`).
+  - `make lint` (`../igni/bin/igni lint --strict-hygiene` on `src/*` + `../igni/bin/igni shader check shaders/stonebreak_hero.frag`).
+  - `../igni/bin/igni check ./bin/stonebreak-dev --routes "#settled" --stress-text --screenshots-dir /tmp/chk` (inspect `/tmp/chk/contact_sheet.png` plus 1:1 Dark/Light crops via `read_file`).
   - `make check` (`lint`, 72-case `verify`, and `audit`), `../igni/bin/igni doctor --wasm site`, and `make verify-parity` (pure-C11 `igni verify --bin ./bin/stonebreak-dev --wasm site` gating native Vulkan vs. Chromium/Gecko geometry lockstep, zoom-out DPR clamping, and pixel MAE).
 
 ## Non-Negotiable Principles

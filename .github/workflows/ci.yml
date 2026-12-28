@@ -11,15 +11,18 @@ on:
         description: "Optional stonebreak-labs/igni git ref (branch, tag, or SHA) for dry runs"
         type: string
         required: false
-        default: "v0.4.0"
+        default: "v0.5.0"
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 env:
-  # Pinned to stonebreak-labs/igni release tag (flip to v0.5.0 once stonebreak-labs/igni v0.5.0 is tagged & pushed)
-  IGNI_REF: v0.4.0
+  IGNI_REF: v0.5.0
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
 jobs:
@@ -28,10 +31,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout stonebreak.dev
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout stonebreak-labs/igni (${{ inputs.igni_ref || env.IGNI_REF }})
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: stonebreak-labs/igni
           ref: ${{ inputs.igni_ref || env.IGNI_REF }}
@@ -41,26 +44,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang lld binaryen glslc pkg-config \
+            build-essential clang lld binaryen glslc spirv-tools pkg-config \
             libwayland-dev libwayland-bin wayland-protocols \
             libxkbcommon-dev libvulkan-dev \
             libfreetype-dev libharfbuzz-dev libfontconfig-dev libpng-dev \
             mesa-vulkan-drivers
 
-      - name: Build Igni core, native backend, tools & wasm32 objects
+      - name: Build Igni v0.5.0 native SDK, CLI & wasm32 objects
         run: |
-          WASM_EXTRA=""
-          if grep -q "libigni_wasm_os.a" igni/Makefile; then
-            WASM_EXTRA="build/wasm/libigni_wasm_os.a build/wasm/libigni_wasm_pic.a"
-          fi
-          make -C igni -j$(nproc) WASM_LD=wasm-ld \
-            build/libigni_core.a \
-            build/libigni_native.a \
-            bin/igni \
-            build/wasm/wasm_libc.o \
-            build/wasm/wasm_core_unity.o \
-            build/wasm/wasm_backend.o \
-            ${WASM_EXTRA}
+          make -C igni -j$(nproc) WASM_LD=wasm-ld dev wasm-sdk-objs
 
       - name: Build native, Workbench module & freestanding WASM + lint, verify & doctor
         run: |
@@ -102,10 +94,10 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout stonebreak.dev
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout stonebreak-labs/igni (${{ inputs.igni_ref || env.IGNI_REF }})
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: stonebreak-labs/igni
           ref: ${{ inputs.igni_ref || env.IGNI_REF }}
@@ -115,18 +107,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential glslc pkg-config \
+            build-essential clang lld glslc spirv-tools pkg-config \
             libwayland-dev libwayland-bin wayland-protocols \
             libxkbcommon-dev libvulkan-dev \
             libfreetype-dev libharfbuzz-dev libfontconfig-dev libpng-dev \
             mesa-vulkan-drivers
 
-      - name: Build Igni native libs & tools (arm64)
+      - name: Build Igni v0.5.0 native libs & CLI (arm64)
         run: |
-          make -C igni -j$(nproc) \
-            build/libigni_core.a \
-            build/libigni_native.a \
-            bin/igni
+          make -C igni -j$(nproc) dev
 
       - name: Build native stonebreak-dev, Workbench module & verify (arm64)
         run: |

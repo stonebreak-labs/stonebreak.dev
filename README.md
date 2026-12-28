@@ -16,7 +16,7 @@ One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a fre
 
 <img src="site/og-image.png" alt="Stonebreak Labs 3D raymarched crest over a dark basalt monolith and molten lava basin" width="100%" />
 
-*Drag to orbit, double-click to reset, or open the Shader Studio drawer to edit and recompile the 3D shader live.*
+*Drag to orbit, scroll to zoom, double-click to reset, right-click or press `Ctrl+K` for commands, or open the Shader Studio drawer (`E`) to edit and recompile the 3D shader live.*
 
 </div>
 
@@ -25,7 +25,7 @@ One C11 codebase compiling to a native Linux binary (Wayland + Vulkan) and a fre
 `stonebreak.dev` is a single-page C11 app using [Igni](https://igni.stonebreak.dev) directly, with no JS framework, no bundler, and no hero video. The same `src/` code builds as a native Wayland + Vulkan desktop app and as a freestanding `wasm32` (`-nostdlib`) page for GitHub Pages.
 
 - **3D SDF raymarcher (`shaders/stonebreak_hero.frag`):** Single-source Vulkan GLSL 450 fragment shader compiled with Igni `v0.5.0`'s `igni shader compile --wasm-from-glsl` (DEFLATE-packed SPIR-V on native, runtime-transpiled via `ig_shader_register_glsl()` into WebGPU WGSL and WebGL2 GLSL ES 3.00 in WebAssembly). Renders the fractured basalt monolith (ridged FBM rock normal detail, GGX specular, subsurface crack glow), blackbody magma (`950K` to `3200K`) lighting the surrounding stone, refractive glacial ice (`IOR 1.31` Fresnel + Beer-Lambert absorption), grid-tiled embers, AgX tone mapping, and blue-noise dithering.
-- **Interactive controls:** 360° click-drag orbit with momentum, intro replay, a live Shader Studio drawer that compiles edited GLSL 450 in place, `Ctrl+F` Find-in-Page, `Ctrl+K` Command Palette, and `Ctrl+Shift+I` Element Inspector.
+- **Interactive controls:** 360° click-drag orbit with momentum, smooth scroll-wheel zoom, right-click 3D canvas context menu, single-source `ig_keymap_t` shortcuts (`R` Replay, `P` Pause/Resume at 0% idle GPU, `0` Reset Camera, `F` Settle, `E` Live Shader Studio, `T` Dark/Light theme), slide-in frosted Shader Studio drawer that compiles edited GLSL 450 in place, `Ctrl+F` Find-in-Page, `Ctrl+K` Command Palette, and `Ctrl+Shift+I` Element Inspector.
 - **Runtime scaling & accessibility:** Animation transforms are computed once per frame in C11 and packed into 96 uniform floats. Dynamic resolution scaling steps down below 30 FPS on weaker GPUs, and `prefers-reduced-motion` or software renderers jump straight to the settled static frame.
 
 <a id="quick-start"></a>
@@ -61,11 +61,7 @@ git clone https://github.com/stonebreak-labs/igni.git
 git clone https://github.com/stonebreak-labs/stonebreak.dev.git
 
 # 2. Build Igni v0.5.0 libs, CLI tool, and wasm32 objects
-make -C igni -j$(nproc) \
-  build/libigni_core.a build/libigni_native.a \
-  bin/igni \
-  build/wasm/wasm_libc.o build/wasm/wasm_core_unity.o build/wasm/wasm_backend.o \
-  build/wasm/libigni_wasm_os.a build/wasm/libigni_wasm_pic.a
+make -C igni -j$(nproc) WASM_LD=wasm-ld dev wasm-sdk-objs
 
 # 3. Build stonebreak.dev (native binary, hot-reload .so, and site/stonebreak.wasm)
 cd stonebreak.dev

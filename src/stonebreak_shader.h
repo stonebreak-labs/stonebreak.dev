@@ -24,6 +24,8 @@ typedef struct {
     float    orbit_pitch;     /* wide click-drag orbit pitch [-1.15..+1.15] rad */
     float    orbit_vel_yaw;   /* angular momentum yaw (rad/s) */
     float    orbit_vel_pitch; /* angular momentum pitch (rad/s) */
+    float    zoom_offset;     /* smoothly damped scroll zoom offset on cam_dist */
+    float    target_zoom;     /* target scroll zoom offset [-1.45..+1.65] */
     float    drag_last_x;     /* last pointer X during active canvas drag */
     float    drag_last_y;     /* last pointer Y during active canvas drag */
     uint64_t drag_last_ms;    /* timestamp of last drag sample */
@@ -130,7 +132,8 @@ static inline void sb_sim_pack_params(const ig_ctx_t *ctx, sb_sim_t *sim,
     float cam_yaw    = base_yaw + shake_yaw + sim->orbit_yaw + sim->smooth_px * 0.18f;
     float cam_pitch  = sb_clampf(base_pitch + shake_p + sim->orbit_pitch - sim->smooth_py * 0.10f,
                                  -1.15f, 1.15f);
-    float cam_dist   = (5.75f - 0.20f * tension_in + 0.65f * cam_glide + shake_kick) - narrow * 0.18f;
+    float cam_dist   = (5.75f - 0.20f * tension_in + 0.65f * cam_glide + shake_kick)
+                       - narrow * 0.18f + sim->zoom_offset;
     float cam_y_off  = -0.01f + shake_y;
     /* Comfortable framing: generous headroom above twin horns + clean clearance above sleek bottom card */
     float hero_y_sh  = 0.115f + narrow * 0.095f;

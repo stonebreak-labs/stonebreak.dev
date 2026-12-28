@@ -5,6 +5,18 @@
 #include "stonebreak_shader.h"
 #include <string.h>
 
+enum {
+    SB_CMD_REPLAY       = 1u,
+    SB_CMD_SETTLE       = 2u,
+    SB_CMD_TOGGLE_ANIM  = 3u,
+    SB_CMD_RESET_CAMERA = 4u,
+    SB_CMD_TOGGLE_SHADER = 5u,
+    SB_CMD_TOGGLE_THEME = 6u,
+    SB_CMD_OPEN_IGNI    = 7u,
+    SB_CMD_OPEN_GITHUB  = 8u,
+    SB_CMD_COPY_EMAIL   = 9u,
+};
+
 typedef struct {
     ig_win_t      win;
     ig_node_t     root_box;
@@ -16,114 +28,26 @@ typedef struct {
     ig_node_t     shader_close_btn;
     ig_shader_t   hero_shader;
     ig_doc_t      shader_doc;
+    ig_keymap_t  *keymap;
     ig_sig_bool_t animate_sig;
     ig_sig_f32_t  top_opacity_sig;
     ig_sig_f32_t  hero_opacity_sig;
     ig_sig_bool_t shader_open_sig;
     ig_sig_bool_t shader_wide_sig;
-    ig_sig_str_t  shader_wide_lbl_sig;
     sb_sim_t      sim;
+    uint64_t      toast_seq;
     bool          shader_trapped;
     bool          start_settled;
 } sb_app_t;
 
-/* Official Stonebreak Labs multi-layer 4x MSAA vector crest (32x32 viewBox) */
-static void sb_crest_add_layer(ig_ctx_t *ctx, ig_node_t host,
-                               const ig_path_t *p, ig_rgba_t fill) {
-    ig_node_t v = ig_node_create(ctx, IG_NODE_VECTOR);
-    if (ig_node_is_null(v)) return;
-    ig_node_append(ctx, host, v);
-    ig_layout_in_t li = ig_layout_in_default();
-    li.pos     = IG_POS_ABSOLUTE;
-    li.inset_x = px(0.0f);
-    li.inset_y = px(0.0f);
-    li.width   = pct(100.0f);
-    li.height  = pct(100.0f);
-    ig_node_set_layout(ctx, v, &li);
-    ig_node_set_pointer_events(ctx, v, IG_PE_NONE);
-    ig_node_set_vector(ctx, v, p->cmds, p->count, fill,
-                       ig_rgba(0.0f, 0.0f, 0.0f, 0.0f), 0.0f); /* ig-lint-ok: official Stonebreak Labs brand crest */
-    ig_node_set_vector_viewbox(ctx, v, 32.0f, 32.0f);
-}
+/* ==================== Simulation, Camera & Drawer Controllers ==================== */
 
-static void sb_build_brand_crest(ig_ctx_t *ctx, ig_node_t parent, float size_rem) {
-    MOUNT(ctx, parent) {
-        BOX(.layout = { .w = rem(size_rem), .h = rem(size_rem), .no_shrink = true }) {
-            ig_node_t host = ig_builder_parent(ctx);
-            ig_node_set_pointer_events(ctx, host, IG_PE_NONE);
-
-            ig_path_t p;
-            ig_path_init(&p, ig_alloc_default());
-
-            /* Basalt halves */
-            ig_path_move_to(&p, 5.6f, 15.6f); ig_path_line_to(&p, 9.8f, 11.8f);
-            ig_path_line_to(&p, 12.8f, 17.2f); ig_path_line_to(&p, 13.6f, 24.4f);
-            ig_path_line_to(&p, 8.2f, 23.6f); ig_path_line_to(&p, 5.2f, 19.2f);
-            ig_path_close(&p);
-            ig_path_move_to(&p, 26.4f, 15.6f); ig_path_line_to(&p, 22.2f, 11.8f);
-            ig_path_line_to(&p, 19.2f, 17.2f); ig_path_line_to(&p, 18.4f, 24.4f);
-            ig_path_line_to(&p, 23.8f, 23.6f); ig_path_line_to(&p, 26.8f, 19.2f);
-            ig_path_close(&p);
-            sb_crest_add_layer(ctx, host, &p, ig_rgba_hex("#2a3038", 1.0f)); /* ig-lint-ok: official Stonebreak Labs brand crest */
-
-            /* Lit upper basalt facets */
-            p.count = 0u;
-            ig_path_move_to(&p, 5.6f, 15.6f); ig_path_line_to(&p, 9.8f, 11.8f);
-            ig_path_line_to(&p, 11.4f, 15.4f); ig_path_line_to(&p, 8.5f, 17.2f);
-            ig_path_line_to(&p, 6.7f, 16.5f); ig_path_close(&p);
-            ig_path_move_to(&p, 26.4f, 15.6f); ig_path_line_to(&p, 22.2f, 11.8f);
-            ig_path_line_to(&p, 20.6f, 15.4f); ig_path_line_to(&p, 23.5f, 17.2f);
-            ig_path_line_to(&p, 25.3f, 16.5f); ig_path_close(&p);
-            sb_crest_add_layer(ctx, host, &p, ig_rgba_hex("#485360", 1.0f)); /* ig-lint-ok: official Stonebreak Labs brand crest */
-
-            /* Molten lava crescent */
-            p.count = 0u;
-            ig_path_move_to(&p, 4.0f, 18.0f);
-            ig_path_quad_to(&p, 9.0f, 29.2f, 16.0f, 29.4f);
-            ig_path_quad_to(&p, 23.0f, 29.2f, 28.0f, 18.0f);
-            ig_path_quad_to(&p, 23.2f, 24.8f, 18.4f, 25.2f);
-            ig_path_line_to(&p, 16.0f, 22.0f);
-            ig_path_line_to(&p, 13.6f, 25.2f);
-            ig_path_quad_to(&p, 8.8f, 24.8f, 4.0f, 18.0f);
-            ig_path_close(&p);
-            sb_crest_add_layer(ctx, host, &p, ig_rgba_hex("#ff6d00", 1.0f)); /* ig-lint-ok: official Stonebreak Labs brand crest */
-
-            /* Molten core flare */
-            p.count = 0u;
-            ig_path_move_to(&p, 11.0f, 25.8f); ig_path_line_to(&p, 14.0f, 26.8f);
-            ig_path_line_to(&p, 16.0f, 23.5f); ig_path_line_to(&p, 18.0f, 26.8f);
-            ig_path_line_to(&p, 21.0f, 25.8f); ig_path_line_to(&p, 16.0f, 28.6f);
-            ig_path_close(&p);
-            sb_crest_add_layer(ctx, host, &p, ig_rgba_hex("#ffb22e", 1.0f)); /* ig-lint-ok: official Stonebreak Labs brand crest */
-
-            /* Left magma blade */
-            p.count = 0u;
-            ig_path_move_to(&p, 11.9f, 3.4f); ig_path_line_to(&p, 15.2f, 6.6f);
-            ig_path_line_to(&p, 15.2f, 13.0f); ig_path_line_to(&p, 13.4f, 15.4f);
-            ig_path_line_to(&p, 15.4f, 18.0f); ig_path_line_to(&p, 15.4f, 25.6f);
-            ig_path_line_to(&p, 13.8f, 18.6f); ig_path_line_to(&p, 11.2f, 15.4f);
-            ig_path_line_to(&p, 13.4f, 12.2f); ig_path_line_to(&p, 13.6f, 7.4f);
-            ig_path_close(&p);
-            sb_crest_add_layer(ctx, host, &p, ig_rgba_hex("#ff8c1a", 1.0f)); /* ig-lint-ok: official Stonebreak Labs brand crest */
-
-            /* Right upper ice blade */
-            p.count = 0u;
-            ig_path_move_to(&p, 20.1f, 3.4f); ig_path_line_to(&p, 18.4f, 7.4f);
-            ig_path_line_to(&p, 18.6f, 12.4f); ig_path_line_to(&p, 16.0f, 16.4f);
-            ig_path_line_to(&p, 14.7f, 15.2f); ig_path_line_to(&p, 16.8f, 12.2f);
-            ig_path_line_to(&p, 16.8f, 6.6f); ig_path_close(&p);
-            sb_crest_add_layer(ctx, host, &p, ig_rgba_hex("#00d4ff", 1.0f)); /* ig-lint-ok: official Stonebreak Labs brand crest */
-
-            /* Right lower ice shard */
-            p.count = 0u;
-            ig_path_move_to(&p, 19.4f, 13.6f); ig_path_line_to(&p, 20.8f, 15.3f);
-            ig_path_line_to(&p, 18.2f, 18.6f); ig_path_line_to(&p, 16.6f, 25.6f);
-            ig_path_line_to(&p, 16.6f, 17.8f); ig_path_close(&p);
-            sb_crest_add_layer(ctx, host, &p, ig_rgba_hex("#00a3d9", 1.0f)); /* ig-lint-ok: official Stonebreak Labs brand crest */
-
-            ig_path_free(&p);
-        }
-    }
+static void sb_notify(ig_ctx_t *ctx, sb_app_t *app, const char *msg, ig_tone_t tone) {
+    if (!ctx || !app || !msg || !msg[0]) return;
+    ig_toast_mgr_t *toasts = ig_win_toasts(ctx, app->win);
+    if (!toasts) return;
+    app->toast_seq++;
+    (void)ig_toast_push_keyed(toasts, app->toast_seq, msg, tone, 2100u);
 }
 
 static void sb_sync_shader_and_ui(ig_ctx_t *ctx, sb_app_t *app) {
@@ -131,7 +55,7 @@ static void sb_sync_shader_and_ui(ig_ctx_t *ctx, sb_app_t *app) {
     float params[IG_SHADER_MAX_PARAMS];
     sb_sim_pack_params(ctx, &app->sim, params);
     ig_shader_canvas_set_params(ctx, app->canvas_node, params, IG_SHADER_MAX_PARAMS);
-    /* Paint-only opacity updates (layout_passes_delta == 0!) */
+    /* Paint-only opacity updates (layout_passes_delta == 0) */
     if (ig_sig_is_alive(ctx, app->top_opacity_sig.sig)) {
         ig_set(ctx, app->top_opacity_sig, app->sim.top_opacity);
     }
@@ -149,19 +73,28 @@ static void sb_set_canvas_cursor(ig_ctx_t *ctx, sb_app_t *app, ig_cursor_t curso
     ig_node_set_style(ctx, app->canvas_node, &st);
 }
 
-static void sb_reset_orbit(ig_ctx_t *ctx, sb_app_t *app) {
+static void sb_reset_camera(ig_ctx_t *ctx, sb_app_t *app, bool announce) {
     if (!ctx || !app) return;
+    bool moved = (fabsf(app->sim.orbit_yaw) > 0.02f ||
+                  fabsf(app->sim.orbit_pitch) > 0.02f ||
+                  fabsf(app->sim.zoom_offset) > 0.02f ||
+                  fabsf(app->sim.target_zoom) > 0.02f);
     app->sim.orbit_vel_yaw   = 0.0f;
     app->sim.orbit_vel_pitch = 0.0f;
     app->sim.orbit_yaw       = sb_wrap_angle_pi(app->sim.orbit_yaw);
+    app->sim.target_zoom     = 0.0f;
     if (ig_sig_is_alive(ctx, app->animate_sig.sig) && ig_get(ctx, app->animate_sig)) {
         app->sim.resetting_orbit = true;
     } else {
         app->sim.orbit_yaw       = 0.0f;
         app->sim.orbit_pitch     = 0.0f;
+        app->sim.zoom_offset     = 0.0f;
         app->sim.resetting_orbit = false;
     }
     sb_sync_shader_and_ui(ctx, app);
+    if (announce && moved) {
+        sb_notify(ctx, app, "Camera reset to hero framing", IG_TONE_ACCENT);
+    }
 }
 
 static void sb_apply_drawer_sizing(ig_ctx_t *ctx, sb_app_t *app);
@@ -187,16 +120,23 @@ static void sb_on_frame(ig_ctx_t *ctx, double now_ms, double dt_sec, void *ud) {
 
     app->sim.sim_time += (double)dt;
 
-    /* Smooth natural damping for passive hover parallax (never snaps harshly) */
+    /* Smooth natural damping for passive hover parallax */
     float k_ptr = 1.0f - expf(-dt * 4.2f);
     app->sim.smooth_px += (app->sim.ptr_x - app->sim.smooth_px) * k_ptr;
     app->sim.smooth_py += (app->sim.ptr_y - app->sim.smooth_py) * k_ptr;
 
-    /* Smooth horizontal monolith glide when Live Shader drawer opens/toggles Wide */
+    /* Smooth horizontal monolith glide when Live Shader Studio opens/toggles Wide */
     float k_x = 1.0f - expf(-dt * 8.5f);
     app->sim.hero_x_sh += (app->sim.target_hero_x - app->sim.hero_x_sh) * k_x;
     if (fabsf(app->sim.target_hero_x - app->sim.hero_x_sh) < 0.0005f) {
         app->sim.hero_x_sh = app->sim.target_hero_x;
+    }
+
+    /* Smooth wheel/trackpad zoom damping */
+    float k_zoom = 1.0f - expf(-dt * 10.0f);
+    app->sim.zoom_offset += (app->sim.target_zoom - app->sim.zoom_offset) * k_zoom;
+    if (fabsf(app->sim.target_zoom - app->sim.zoom_offset) < 0.0005f) {
+        app->sim.zoom_offset = app->sim.target_zoom;
     }
 
     if (app->sim.resetting_orbit) {
@@ -264,8 +204,7 @@ static void sb_on_pointer_leave(ig_ev_t *ev, void *ud) {
 
 static void sb_on_canvas_pointer_down(ig_ev_t *ev, void *ud) {
     sb_app_t *app = (sb_app_t *)ud;
-    if (!app || !ev) return;
-    if (ev->button != IG_MOUSE_LEFT) return;
+    if (!app || !ev || ev->button != IG_MOUSE_LEFT) return;
     if (!ig_node_eq(ev->target, app->canvas_node)) return;
 
     app->sim.dragging        = true;
@@ -295,8 +234,8 @@ static void sb_on_canvas_pointer_move(ig_ev_t *ev, void *ud) {
     float dyaw   = -dx * sens;
     float dpitch =  dy * sens * 0.85f;
 
-    app->sim.orbit_yaw   += dyaw;
-    app->sim.orbit_pitch  = sb_clampf(app->sim.orbit_pitch + dpitch, -1.15f, 1.15f);
+    app->sim.orbit_yaw  += dyaw;
+    app->sim.orbit_pitch = sb_clampf(app->sim.orbit_pitch + dpitch, -1.15f, 1.15f);
 
     float dt_ms = (ev->time_ms > app->sim.drag_last_ms) ? (float)(ev->time_ms - app->sim.drag_last_ms) : 16.0f;
     if (dt_ms < 4.0f)  dt_ms = 4.0f;
@@ -314,8 +253,7 @@ static void sb_on_canvas_pointer_move(ig_ev_t *ev, void *ud) {
 
 static void sb_on_canvas_pointer_up(ig_ev_t *ev, void *ud) {
     sb_app_t *app = (sb_app_t *)ud;
-    if (!app || !ev || !app->sim.dragging) return;
-    if (ev->button != IG_MOUSE_LEFT) return;
+    if (!app || !ev || !app->sim.dragging || ev->button != IG_MOUSE_LEFT) return;
 
     app->sim.dragging = false;
     if (ev->time_ms > app->sim.drag_last_ms + 80u) {
@@ -329,9 +267,20 @@ static void sb_on_canvas_pointer_up(ig_ev_t *ev, void *ud) {
 
 static void sb_on_canvas_dblclick(ig_ev_t *ev, void *ud) {
     sb_app_t *app = (sb_app_t *)ud;
-    if (!app || !ev) return;
-    if (!ig_node_eq(ev->target, app->canvas_node)) return;
-    sb_reset_orbit(ev->ctx, app);
+    if (!app || !ev || !ig_node_eq(ev->target, app->canvas_node)) return;
+    sb_reset_camera(ev->ctx, app, true);
+}
+
+static void sb_on_canvas_wheel_step(ig_ctx_t *ctx, int dir, uint32_t mods, void *ud) {
+    (void)mods;
+    sb_app_t *app = (sb_app_t *)ud;
+    if (!ctx || !app || dir == 0) return;
+    /* dir > 0 scrolls up (zoom closer); dir < 0 scrolls down (pull back) */
+    app->sim.target_zoom = sb_clampf(app->sim.target_zoom - (float)dir * 0.32f, -1.45f, 1.65f);
+    if (!ig_sig_is_alive(ctx, app->animate_sig.sig) || !ig_get(ctx, app->animate_sig)) {
+        app->sim.zoom_offset = app->sim.target_zoom;
+    }
+    sb_sync_shader_and_ui(ctx, app);
 }
 
 static void sb_replay_intro(ig_ctx_t *ctx, sb_app_t *app) {
@@ -344,7 +293,7 @@ static void sb_replay_intro(ig_ctx_t *ctx, sb_app_t *app) {
         /* Release focus from header button before top chrome fades to 0 opacity */
         ig_focus_set(ctx, IG_NODE_NULL);
     }
-    sb_reset_orbit(ctx, app);
+    sb_reset_camera(ctx, app, false);
 }
 
 static void sb_jump_settled(ig_ctx_t *ctx, sb_app_t *app) {
@@ -353,8 +302,11 @@ static void sb_jump_settled(ig_ctx_t *ctx, sb_app_t *app) {
     sb_sync_shader_and_ui(ctx, app);
 }
 
-static void sb_on_replay_click(ig_ev_t *ev, void *ud) {
-    sb_replay_intro(ev->ctx, (sb_app_t *)ud);
+static void sb_toggle_animate(ig_ctx_t *ctx, sb_app_t *app) {
+    if (!ctx || !app || !ig_sig_is_alive(ctx, app->animate_sig.sig)) return;
+    bool next = !ig_get(ctx, app->animate_sig);
+    ig_set(ctx, app->animate_sig, next);
+    sb_notify(ctx, app, next ? "3D shader resumed" : "3D shader paused (0% idle GPU)", IG_TONE_ACCENT);
 }
 
 static void sb_apply_drawer_sizing(ig_ctx_t *ctx, sb_app_t *app) {
@@ -416,48 +368,48 @@ static void sb_toggle_shader_drawer(ig_ctx_t *ctx, sb_app_t *app) {
     }
 }
 
+/* Scope-owned LIFO Escape handler (unwinds Live Shader Studio cleanly without custom keydown wiring) */
+static bool sb_on_escape_drawer(ig_ctx_t *ctx, void *ud) {
+    sb_app_t *app = (sb_app_t *)ud;
+    if (!ctx || !app || !ig_sig_is_alive(ctx, app->shader_open_sig.sig)) return false;
+    if (!ig_get(ctx, app->shader_open_sig)) return false;
+    sb_close_shader_drawer(ctx, app);
+    return true;
+}
+
+static void sb_on_replay_click(ig_ev_t *ev, void *ud)        { sb_replay_intro(ev->ctx, (sb_app_t *)ud); }
+static void sb_on_anim_toggle_click(ig_ev_t *ev, void *ud)   { sb_toggle_animate(ev->ctx, (sb_app_t *)ud); }
+static void sb_on_theme_toggle_click(ig_ev_t *ev, void *ud)  { (void)ud; ig_theme_toggle(ev->ctx); }
+static void sb_on_shader_toggle_click(ig_ev_t *ev, void *ud) { sb_toggle_shader_drawer(ev->ctx, (sb_app_t *)ud); }
+static void sb_on_shader_close_click(ig_ev_t *ev, void *ud)  { sb_close_shader_drawer(ev->ctx, (sb_app_t *)ud); }
+
 static void sb_on_shader_wide_click(ig_ev_t *ev, void *ud) {
     sb_app_t *app = (sb_app_t *)ud;
     if (!ev || !app || !ig_sig_is_alive(ev->ctx, app->shader_wide_sig.sig)) return;
-    bool wide = !ig_get(ev->ctx, app->shader_wide_sig);
-    BATCH(ev->ctx) {
-        ig_set(ev->ctx, app->shader_wide_sig, wide);
-        if (ig_sig_is_alive(ev->ctx, app->shader_wide_lbl_sig.sig)) {
-            ig_set(ev->ctx, app->shader_wide_lbl_sig, wide ? "Split" : "Wide");
-        }
-    }
+    ig_set(ev->ctx, app->shader_wide_sig, !ig_get(ev->ctx, app->shader_wide_sig));
     sb_apply_drawer_sizing(ev->ctx, app);
     sb_update_hero_x_target(ev->ctx, app);
 }
 
-static void sb_on_shader_toggle_click(ig_ev_t *ev, void *ud) {
-    sb_toggle_shader_drawer(ev->ctx, (sb_app_t *)ud);
-}
-
-static void sb_on_shader_close_click(ig_ev_t *ev, void *ud) {
-    sb_close_shader_drawer(ev->ctx, (sb_app_t *)ud);
-}
-
-static void sb_on_drawer_keydown(ig_ev_t *ev, void *ud) {
+static void sb_exec_cmd(ig_ctx_t *ctx, uint32_t cmd_id, void *ud) {
     sb_app_t *app = (sb_app_t *)ud;
-    if (!ev || !app) return;
-    if (ev->key == IG_KEY_ESCAPE) {
-        if (ig_sig_is_alive(ev->ctx, app->shader_open_sig.sig) && ig_get(ev->ctx, app->shader_open_sig)) {
-            ev->stop_propagation = true;
-            ev->prevent_default  = true;
-            sb_close_shader_drawer(ev->ctx, app);
+    if (!ctx || !app) return;
+    switch (cmd_id) {
+        case SB_CMD_REPLAY:        sb_replay_intro(ctx, app); break;
+        case SB_CMD_SETTLE:        sb_jump_settled(ctx, app); break;
+        case SB_CMD_TOGGLE_ANIM:   sb_toggle_animate(ctx, app); break;
+        case SB_CMD_RESET_CAMERA:  sb_reset_camera(ctx, app, true); break;
+        case SB_CMD_TOGGLE_SHADER: sb_toggle_shader_drawer(ctx, app); break;
+        case SB_CMD_TOGGLE_THEME:  ig_theme_toggle(ctx); break;
+        case SB_CMD_OPEN_IGNI:     (void)ig_open_url(ctx, "https://igni.stonebreak.dev/"); break;
+        case SB_CMD_OPEN_GITHUB:   (void)ig_open_url(ctx, "https://github.com/stonebreak-labs"); break;
+        case SB_CMD_COPY_EMAIL: {
+            static const char k_email[] = "hello@stonebreak.dev";
+            ig_clipboard_set(ctx, k_email, sizeof(k_email) - 1u);
+            sb_notify(ctx, app, "Copied hello@stonebreak.dev to clipboard", IG_TONE_SUCCESS);
+            break;
         }
-    }
-}
-
-static void sb_on_root_keydown(ig_ev_t *ev, void *ud) {
-    sb_app_t *app = (sb_app_t *)ud;
-    if (!ev || !app) return;
-    if (ev->key == IG_KEY_ESCAPE && !ev->prevent_default) {
-        if (ig_sig_is_alive(ev->ctx, app->shader_open_sig.sig) && ig_get(ev->ctx, app->shader_open_sig)) {
-            ev->stop_propagation = true;
-            sb_close_shader_drawer(ev->ctx, app);
-        }
+        default: break;
     }
 }
 
@@ -482,162 +434,9 @@ static void sb_cleanup_app(void *ud) {
     ig_shader_set_dynamic_scale(c->ctx, false, 60.0f, 0.50f);
 }
 
-static ig_rgba_t sb_drawer_frost_bg_memo(ig_ctx_t *ctx, void *ud) {
-    (void)ud;
-    (void)ig_sig_get_i32(ctx, ig_theme_signal(ctx));
-    float alpha = ig_ctx_theme(ctx)->is_dark ? 0.84f : 0.94f;
-    return ig_rgba_a(ig_ctx_tokens(ctx)->surface_popover, alpha); /* ig-lint-ok: translucent frosted glass derived from surface_popover token */
-}
+#include "stonebreak_views.h"
 
-static ig_rgba_t sb_topbar_bg_memo(ig_ctx_t *ctx, void *ud) {
-    (void)ud;
-    (void)ig_sig_get_i32(ctx, ig_theme_signal(ctx));
-    if (ig_ctx_theme(ctx)->is_dark) {
-        return ig_rgba(0.0f, 0.0f, 0.0f, 0.0f); /* ig-lint-ok: transparent dark header over obsidian 3D hero */
-    }
-    return ig_rgba_a(ig_ctx_tokens(ctx)->surface_card, 0.90f); /* ig-lint-ok: frosted light alabaster header bar derived from surface_card token */
-}
-
-static ig_rgba_t sb_dock_frost_bg_memo(ig_ctx_t *ctx, void *ud) {
-    (void)ud;
-    (void)ig_sig_get_i32(ctx, ig_theme_signal(ctx));
-    float alpha = ig_ctx_theme(ctx)->is_dark ? 0.54f : 0.90f;
-    return ig_rgba_a(ig_ctx_tokens(ctx)->surface_card, alpha); /* ig-lint-ok: translucent frosted glass derived from surface_card token */
-}
-
-static ig_rgba_t sb_quote_bg_memo(ig_ctx_t *ctx, void *ud) {
-    (void)ud;
-    (void)ig_sig_get_i32(ctx, ig_theme_signal(ctx));
-    float alpha = ig_ctx_theme(ctx)->is_dark ? 0.55f : 0.88f;
-    return ig_rgba_a(ig_ctx_tokens(ctx)->surface_elevated, alpha); /* ig-lint-ok: subtle translucent quote callout derived from surface_elevated token */
-}
-
-static void sb_sync_built_btn_theme(ig_ctx_t *ctx, void *ud) {
-    sb_app_t *app = (sb_app_t *)ud;
-    (void)ig_sig_get_i32(ctx, ig_theme_signal(ctx));
-    if (!app || !ig_node_is_alive(ctx, app->built_btn)) return;
-    const ig_style_t *bst = ig_node_get_style(ctx, app->built_btn);
-    if (!bst) return;
-    const ig_tokens_t *btok = ig_ctx_tokens(ctx);
-    bool is_dark = ig_ctx_theme(ctx)->is_dark;
-    ig_style_t pill   = *bst;
-    pill.radius       = ig_radii_all(999.0f);
-    pill.bg_tok       = IG_TOK_NONE;
-    pill.bg_kind      = IG_BG_SOLID;
-    pill.bg_color     = ig_rgba_a(btok->accent, is_dark ? 0.14f : 0.12f); /* ig-lint-ok: translucent cyan pill tint derived from accent token */
-    pill.border_w     = 1.0f;
-    pill.border_tok   = IG_TOK_NONE;
-    pill.border_color = ig_rgba_a(btok->accent, is_dark ? 0.64f : 0.72f); /* ig-lint-ok: WCAG 1.4.11 >= 3:1 cyan pill border derived from accent token */
-    pill.inner_rim    = 0.18f;
-    ig_node_set_style(ctx, app->built_btn, &pill);
-
-    if (ig_node_is_alive(ctx, app->topbar_node)) {
-        const ig_style_t *tst = ig_node_get_style(ctx, app->topbar_node);
-        if (tst) {
-            ig_style_t bar = *tst;
-            bar.elev = is_dark ? IG_ELEV_0 : IG_ELEV_1;
-            ig_node_set_style(ctx, app->topbar_node, &bar);
-        }
-    }
-}
-
-static void sb_shader_header_extra(ig_ctx_t *ctx, ig_node_t actions_row, void *ud) {
-    sb_app_t *app = (sb_app_t *)ud;
-    if (!ctx || !app) return;
-    ig_tooltip_mgr_t *tips = ig_win_tooltips(ctx, app->win);
-
-    MOUNT(ctx, actions_row) {
-        ig_node_t wide_btn = BUTTON(
-            .label        = "Wide",
-            .label_sig    = app->shader_wide_lbl_sig.sig,
-            .a11y_label   = "Toggle wide or split shader editor layout",
-            .icon         = IG_ICON_WINDOW,
-            .variant      = IG_BTN_SURFACE,
-            .on_click     = sb_on_shader_wide_click,
-            .ud           = app,
-            .show_from_bp = FROM_BP(IG_BP_LG));
-        ig_tooltip_attach(tips, wide_btn, "Switch between side-by-side Split and Wide code view");
-
-        ig_node_t close_btn = ICON_BUTTON(
-            .icon       = IG_ICON_CLOSE,
-            .a11y_label = "Close live shader editor",
-            .tooltip    = "Close shader editor (Esc)",
-            .variant    = IG_BTN_GHOST,
-            .on_click   = sb_on_shader_close_click,
-            .ud         = app);
-        app->shader_close_btn = close_btn;
-    }
-}
-
-static void sb_mount_shader_drawer(ig_ctx_t *ctx, ig_node_t parent, void *ud) {
-    sb_app_t *app = (sb_app_t *)ud;
-    if (!ctx || !app) return;
-    if (ig_doc_is_null(app->shader_doc) || !ig_doc_is_alive(ctx, app->shader_doc)) {
-        const ig_shader_desc_t *hero_desc = ig_shader_get_desc(ctx, app->hero_shader);
-        const char *hero_src = (hero_desc && hero_desc->glsl450_src && hero_desc->glsl450_src[0])
-                               ? hero_desc->glsl450_src
-                               : ig_shader_desc_stonebreak_hero(SB_HERO_SHADER_NAME).glsl450_src;
-        app->shader_doc = ig_doc_create(ctx, hero_src ? hero_src : "");
-    }
-    ig_sig_t frost_bg_sig = ig_memo_rgba(ctx, sb_drawer_frost_bg_memo, NULL);
-
-    MOUNT(ctx, parent) {
-        BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.55f),
-                        .w = pct(54.0f), .min_w = rem(32.0f), .max_w = rem(58.0f),
-                        .h = pct(100.0f), .pad = pad_rem(0.85f),
-                        .clip_overflow = true },
-            .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = frost_bg_sig,
-                        .radius_rem = 0.75f, .elev = IG_ELEV_3,
-                        .inner_rim = 0.145f, .backdrop_blur = 36.0f,
-                        .glass_crystal = false, .z_index = 600 },
-            .role   = IG_A11Y_ROLE_DIALOG,
-            .a11y_label = "Live Shader Editor") {
-            ig_node_t panel = ig_builder_parent(ctx);
-            app->shader_panel = panel;
-            sb_apply_drawer_sizing(ctx, app);
-            ig_node_on(ctx, panel, IG_EV_KEY_DOWN, true, sb_on_drawer_keydown, app);
-
-            /* Reusable Single-Source Igni Shader Playground driving the full-bleed 3D monolith */
-            (void)SHADER_PLAYGROUND_EDITOR(
-                .shader_name               = SB_HERO_SHADER_NAME,
-                .doc                       = app->shader_doc,
-                .initial_shader            = app->hero_shader,
-                .external_canvas           = app->canvas_node,
-                .animate_sig               = app->animate_sig.sig,
-                .header_extra              = sb_shader_header_extra,
-                .header_extra_ud           = app,
-                .frameless                 = true,
-                .hide_title                = true,
-                .persist_shader_on_unmount = true,
-                .w                         = pct(100.0f),
-                .h                         = ig_grow(1.0f),
-                .a11y_label                = "Stonebreak 3D GLSL 450 Shader Playground");
-        }
-    }
-
-    if (!app->shader_trapped && ig_node_is_alive(ctx, app->shader_panel)) {
-        ig_focus_trap_push(ctx, app->shader_panel, app->shader_btn);
-        app->shader_trapped = true;
-    }
-    if (ig_node_is_alive(ctx, app->shader_close_btn)) {
-        ig_focus_set(ctx, app->shader_close_btn);
-    }
-}
-
-static void sb_on_palette_cmd(ig_ctx_t *ctx, uint32_t cmd_id, void *ud) {
-    sb_app_t *app = (sb_app_t *)ud;
-    if (cmd_id == 1u) {
-        sb_replay_intro(ctx, app);
-    } else if (cmd_id == 2u) {
-        sb_jump_settled(ctx, app);
-    } else if (cmd_id == 3u) {
-        (void)ig_open_url(ctx, "https://igni.stonebreak.dev/");
-    } else if (cmd_id == 4u) {
-        (void)ig_open_url(ctx, "https://github.com/stonebreak-labs");
-    } else if (cmd_id == 5u) {
-        sb_toggle_shader_drawer(ctx, app);
-    }
-}
+/* ==================== Route Dispatch & Single-Source Keymap ==================== */
 
 static void sb_apply_route(ig_ctx_t *ctx, sb_app_t *app, const char *hash) {
     if (!ctx || !app || !hash) return;
@@ -660,136 +459,45 @@ static void sb_apply_route(ig_ctx_t *ctx, sb_app_t *app, const char *hash) {
     }
 }
 
-static void sb_mount_topbar(ig_ctx_t *ctx, sb_app_t *app,
-                            ig_sig_t topbar_bg_sig, ig_tooltip_mgr_t *tips) {
-    ig_node_t parent = ig_builder_parent(ctx);
-    MOUNT(ctx, parent) {
-        /* Floating Top Bar (animates in cleanly as the monolith settles) */
-        BOX(.layout = { .dir = IG_DIR_ROW, .align_x = IG_SPACE_BETWEEN, .align_y = IG_CENTER,
-                        .wrap = true, .gap = rem(0.65f),
-                        .pad = pad_xy_rem(1.35f, 0.95f),
-                        .w = pct(100.0f), .no_shrink = true },
-            .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = topbar_bg_sig, .z_index = 10,
-                        .opacity_sig = app->top_opacity_sig.sig },
-            .role   = IG_A11Y_ROLE_BANNER, .a11y_label = "Stonebreak Labs Header") {
-            app->topbar_node = ig_builder_parent(ctx);
-            ig_node_set_pointer_events(ctx, app->topbar_node, IG_PE_NONE);
-            ROW(.gap = rem(0.55f)) {
-                sb_build_brand_crest(ctx, ig_builder_parent(ctx), 1.55f);
-                TEXT("Stonebreak Labs", .role = IG_TYPE_H3, .fg_tok = IG_TOK_FG_PRIMARY);
-            }
+static void sb_setup_keymap(ig_ctx_t *ctx, sb_app_t *app) {
+    ig_keymap_t *km = ig_keymap_create(ctx, app->win);
+    if (!km) return;
+    app->keymap = km;
 
-            ROW(.gap = rem(0.45f), .wrap = true) {
-                ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
-                ig_node_t built_btn = BUTTON(
-                    .label      = "Built with Igni " IGNI_VERSION_TAG,
-                    .a11y_label = "Built with Igni " IGNI_VERSION_TAG " — visit igni.stonebreak.dev",
-                    .href       = "https://igni.stonebreak.dev/",
-                    .icon       = IG_ICON_ZAP,
-                    .variant    = IG_BTN_TINTED,
-                    .tone       = IG_TONE_ACCENT);
-                app->built_btn = built_btn;
-                (void)ig_effect_create(ctx, sb_sync_built_btn_theme, app);
-                ig_tooltip_attach(tips, built_btn,
-                                  "Rendered in pure ISO C11 + WebAssembly via Igni " IGNI_VERSION_TAG);
+    static const struct {
+        uint32_t    id;
+        const char *cat;
+        const char *label;
+        const char *chord;
+        ig_icon_t   icon;
+    } k_cmds[] = {
+        { SB_CMD_REPLAY,        "Scene", "Replay 3D Shatter Intro",          "R", IG_ICON_PLAY },
+        { SB_CMD_TOGGLE_ANIM,   "Scene", "Pause / Resume 3D Shader",         "P", IG_ICON_PAUSE },
+        { SB_CMD_RESET_CAMERA,  "Scene", "Reset 3D Camera & Zoom",           "0", IG_ICON_EYE },
+        { SB_CMD_SETTLE,        "Scene", "Jump to Settled Hero",             "F", IG_ICON_SPARKLES },
+        { SB_CMD_TOGGLE_SHADER, "Scene", "Toggle Live Shader Studio",        "E", IG_ICON_CODE },
+        { SB_CMD_TOGGLE_THEME,  "View",  "Toggle Obsidian / Alabaster Theme","T", IG_ICON_SUN_MOON },
+        { SB_CMD_OPEN_IGNI,     "Links", "Open Igni (igni.stonebreak.dev)",  NULL, IG_ICON_ARROW_RIGHT },
+        { SB_CMD_OPEN_GITHUB,   "Links", "Open Stonebreak Labs on GitHub",   NULL, IG_ICON_EXTERNAL_LINK },
+        { SB_CMD_COPY_EMAIL,    "Links", "Copy hello@stonebreak.dev",        NULL, IG_ICON_COPY },
+    };
 
-                ig_node_t replay_btn = BUTTON(
-                    .label      = "Replay",
-                    .a11y_label = "Replay 3D shatter entrance",
-                    .icon       = IG_ICON_PLAY,
-                    .variant    = IG_BTN_GHOST,
-                    .on_click   = sb_on_replay_click,
-                    .ud         = app);
-                ig_tooltip_attach(tips, replay_btn, "Replay the 4-second 3D arrival sequence");
-
-                ig_node_t shader_btn = ICON_BUTTON(
-                    .icon       = IG_ICON_SETTINGS,
-                    .a11y_label = "Open live 3D shader viewer and compiler",
-                    .tooltip    = "Live Shader Studio — View & compile the 3D shader",
-                    .variant    = IG_BTN_GHOST,
-                    .on_click   = sb_on_shader_toggle_click,
-                    .ud         = app);
-                app->shader_btn = shader_btn;
-            }
-        }
+    for (size_t i = 0; i < sizeof(k_cmds) / sizeof(k_cmds[0]); i++) {
+        ig_cmd_spec_t sp = {
+            .id       = k_cmds[i].id,
+            .category = k_cmds[i].cat,
+            .label    = k_cmds[i].label,
+            .chord    = k_cmds[i].chord,
+            .icon     = k_cmds[i].icon,
+            .on_exec  = sb_exec_cmd,
+            .ud       = app,
+        };
+        (void)ig_keymap_add(km, &sp);
     }
+    ig_keymap_sync_palette(km);
 }
 
-static void sb_mount_hero_dock(ig_ctx_t *ctx, sb_app_t *app,
-                               ig_sig_t dock_bg_sig, ig_sig_t quote_bg_sig) {
-    ig_node_t parent = ig_builder_parent(ctx);
-    MOUNT(ctx, parent) {
-        /* Bottom Frosted Obsidian Hero Dock (lush Kawase diffusion + subtle hairline rim) */
-        BOX(.layout = { .dir = IG_DIR_COL, .align_x = IG_CENTER,
-                        .w = pct(100.0f), .no_shrink = true,
-                        .pad = pad_xy_rem(0.75f, 0.72f) },
-            .style  = { .bg_tok = IG_TOK_NONE, .z_index = 10,
-                        .opacity_sig = app->hero_opacity_sig.sig }) {
-            ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
-            BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.85f),
-                            .w = pct(100.0f), .max_w = rem(42.0f),
-                            .pad = pad_xy_rem(1.25f, 1.08f) },
-                .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = dock_bg_sig,
-                            .radius_rem = 0.75f, .elev = IG_ELEV_2,
-                            .inner_rim = 0.145f, .backdrop_blur = 36.0f,
-                            .glass_crystal = false },
-                .role   = IG_A11Y_ROLE_NONE) {
-                BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.85f), .w = pct(100.0f) },
-                    .style  = { .bg_tok = IG_TOK_NONE },
-                    .role   = IG_A11Y_ROLE_MAIN, .a11y_label = "About Stonebreak Labs") {
-                    ROW(.gap = rem(0.50f), .wrap = true) {
-                        TEXT("Stonebreak Labs", .role = IG_TYPE_H2, .fg_tok = IG_TOK_FG_PRIMARY, .wrap = true);
-                        BADGE(.text = "Systems & Graphics",      .tone = IG_TONE_ACCENT);
-                        BADGE(.text = "AI-Native Tooling",       .tone = IG_TONE_WARNING);
-                        BADGE(.text = "Build-Time Verification", .tone = IG_TONE_SUCCESS);
-                    }
-
-                    /* Editorial tagline callout with molten-amber left accent bar */
-                    BOX(.layout = { .dir = IG_DIR_ROW, .align_y = IG_STRETCH,
-                                    .gap = rem(0.70f), .w = pct(100.0f),
-                                    .pad = pad_xy_rem(0.85f, 0.62f) },
-                        .style  = { .bg_tok = IG_TOK_NONE, .bg_sig = quote_bg_sig,
-                                    .radius_rem = 0.45f }) {
-                        BOX(.layout = { .w = px(3.0f), .no_shrink = true },
-                            .style  = { .bg_tok = IG_TOK_WARNING_FG, .radius_rem = 0.2f }) {}
-                        COL(.fill = true) {
-                            TEXT("Hardware gets better every year, so why does software keep getting more bloated?",
-                                 .role = IG_TYPE_H3, .fg_tok = IG_TOK_FG_PRIMARY,
-                                 .wrap = true, .selectable = true);
-                        }
-                    }
-
-                    TEXT("An independent lab exploring handmade, AI-native systems software \xe2\x80\x94 collapsing the stack back to the machine with fast builds and strict build-time guarantees across performance, layout, accessibility, and correctness.",
-                         .role = IG_TYPE_BODY, .fg_tok = IG_TOK_FG_SECONDARY,
-                         .wrap = true, .selectable = true);
-
-                    BOX(.layout = { .dir = IG_DIR_ROW, .gap = rem(0.55f), .wrap = true,
-                                    .w = pct(100.0f), .pad = { .top = rem(0.18f) } },
-                        .style  = { .bg_tok = IG_TOK_NONE },
-                        .role   = IG_A11Y_ROLE_NAVIGATION, .a11y_label = "Primary Links") {
-                        BUTTON(.label = "Explore Igni", .href = "https://igni.stonebreak.dev/",
-                               .icon = IG_ICON_ARROW_RIGHT, .variant = IG_BTN_SOLID);
-                        BUTTON(.label = "GitHub", .href = "https://github.com/stonebreak-labs",
-                               .icon = IG_ICON_EXTERNAL_LINK, .variant = IG_BTN_SURFACE);
-                        BUTTON(.label = "hello@stonebreak.dev", .href = "mailto:hello@stonebreak.dev",
-                               .icon = IG_ICON_MESSAGE, .variant = IG_BTN_GHOST, .tone = IG_TONE_ACCENT);
-                    }
-                }
-
-                /* Whisper-clean quiet copyright & license caption */
-                BOX(.layout = { .dir = IG_DIR_COL, .gap = rem(0.42f),
-                                .w = pct(100.0f), .pad = { .top = rem(0.10f) } },
-                    .style  = { .bg_tok = IG_TOK_NONE },
-                    .role   = IG_A11Y_ROLE_CONTENTINFO, .a11y_label = "Site Footer") {
-                    BOX(.layout = { .w = pct(100.0f), .h = px(1.0f) },
-                        .style  = { .bg_tok = IG_TOK_BORDER_SUBTLE, .opacity = 0.55f }) {}
-                    TEXT("\xC2\xA9 2026 Stonebreak Labs  \xC2\xB7  MIT License",
-                         .role = IG_TYPE_SMALL, .fg_tok = IG_TOK_FG_TERTIARY, .wrap = true);
-                }
-            }
-        }
-    }
-}
+/* ==================== App Root Mount ==================== */
 
 static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_app_t *app) {
     if (!ctx || !app) return;
@@ -803,6 +511,8 @@ static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_ap
     app->sim.vp_h            = 720.0f;
     app->sim.dragging        = false;
     app->sim.resetting_orbit = false;
+    app->sim.zoom_offset     = 0.0f;
+    app->sim.target_zoom     = 0.0f;
     app->sim.hero_x_sh       = 0.0f;
     app->sim.target_hero_x   = 0.0f;
     app->sim.sim_time        = (reduced || software_gpu || app->start_settled) ? SB_SETTLED_TIME_SEC : 0.0;
@@ -810,20 +520,19 @@ static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_ap
     float init_params[IG_SHADER_MAX_PARAMS];
     sb_sim_pack_params(ctx, &app->sim, init_params);
 
-    app->hero_shader         = sb_hero_shader_register(ctx);
-    app->shader_doc          = IG_DOC_NULL;
-    app->topbar_node         = IG_NODE_NULL;
-    app->built_btn           = IG_NODE_NULL;
-    app->shader_panel        = IG_NODE_NULL;
-    app->shader_close_btn    = IG_NODE_NULL;
-    app->animate_sig         = ig_tsig_bool(ctx, !(reduced || software_gpu));
+    app->hero_shader      = sb_hero_shader_register(ctx);
+    app->shader_doc       = IG_DOC_NULL;
+    app->topbar_node      = IG_NODE_NULL;
+    app->built_btn        = IG_NODE_NULL;
+    app->shader_panel     = IG_NODE_NULL;
+    app->shader_close_btn = IG_NODE_NULL;
+    app->animate_sig      = ig_tsig_bool(ctx, !(reduced || software_gpu));
     /* Keep 1.0x native whenever >= 30 FPS; kick in DRS below 30 FPS down to 0.35x */
     ig_shader_set_dynamic_scale(ctx, true, 34.0f, 0.35f);
-    app->top_opacity_sig     = ig_tsig_f32(ctx, app->sim.top_opacity);
-    app->hero_opacity_sig    = ig_tsig_f32(ctx, app->sim.hero_opacity);
-    app->shader_open_sig     = ig_tsig_bool(ctx, false);
-    app->shader_wide_sig     = ig_tsig_bool(ctx, false);
-    app->shader_wide_lbl_sig = ig_tsig_str(ctx, "Wide");
+    app->top_opacity_sig  = ig_tsig_f32(ctx, app->sim.top_opacity);
+    app->hero_opacity_sig = ig_tsig_f32(ctx, app->sim.hero_opacity);
+    app->shader_open_sig  = ig_tsig_bool(ctx, false);
+    app->shader_wide_sig  = ig_tsig_bool(ctx, false);
 
     ig_sig_t topbar_bg_sig = ig_memo_rgba(ctx, sb_topbar_bg_memo, NULL);
     ig_sig_t dock_bg_sig   = ig_memo_rgba(ctx, sb_dock_frost_bg_memo, NULL);
@@ -836,64 +545,76 @@ static void sb_app_mount_into(ig_ctx_t *ctx, ig_win_t win, ig_node_t root, sb_ap
         ig_on_cleanup(ctx, sb_cleanup_app, cl);
     }
 
-    /* Built-in lazy Command Palette (Ctrl+K), Find-in-Page (Ctrl+F) & Element Inspector (Ctrl+Shift+I) */
-    ig_palette_t *pal = ig_win_palette(ctx, win);
-    ig_palette_add_cmd(pal, 1u, "Scene", "Replay 3D Shatter Intro", "Replay", sb_on_palette_cmd, app);
-    ig_palette_add_cmd(pal, 2u, "Scene", "Jump to Settled Hero",    "Settle", sb_on_palette_cmd, app);
-    ig_palette_add_cmd(pal, 5u, "Scene", "Toggle Live Shader Editor", "Shader", sb_on_palette_cmd, app);
-    ig_palette_add_cmd(pal, 3u, "Links", "Open Igni (igni.stonebreak.dev)", "Web", sb_on_palette_cmd, app);
-    ig_palette_add_cmd(pal, 4u, "Links", "Open Stonebreak Labs on GitHub", "GitHub", sb_on_palette_cmd, app);
+    /* Single-source Keymap -> Hotkeys, Tooltips, Right-Click Canvas Menu & Ctrl+K Palette */
+    sb_setup_keymap(ctx, app);
+    ig_on_escape(ctx, win, sb_on_escape_drawer, app);
     (void)ig_win_find(ctx, win);
     (void)ig_win_inspector(ctx, win);
     ig_tooltip_mgr_t *tips = ig_win_tooltips(ctx, win);
 
+    static const uint32_t k_canvas_menu_ids[] = {
+        SB_CMD_REPLAY, SB_CMD_TOGGLE_ANIM, SB_CMD_RESET_CAMERA, 0u,
+        SB_CMD_TOGGLE_SHADER, SB_CMD_TOGGLE_THEME, 0u,
+        SB_CMD_COPY_EMAIL
+    };
+    ig_menu_item_t canvas_menu[10];
+    uint32_t canvas_menu_n = ig_keymap_build_menu(
+        app->keymap, k_canvas_menu_ids,
+        (uint32_t)(sizeof(k_canvas_menu_ids) / sizeof(k_canvas_menu_ids[0])),
+        canvas_menu, 10u);
+
     MOUNT(ctx, root) {
-        BOX(.layout = { .dir = IG_DIR_COL, .fill = true,
-                        .align_x = IG_STRETCH, .align_y = IG_SPACE_BETWEEN,
-                        .scroll_y = true, .auto_gutter = true },
-            .style  = { .bg_tok = IG_TOK_NONE },
-            .role   = IG_A11Y_ROLE_NONE, .a11y_label = "Stonebreak Labs") {
+        BOX(.dir = IG_DIR_COL, .fill = true,
+            .align_x = IG_STRETCH, .align_y = IG_SPACE_BETWEEN,
+            .scroll_y = true, .auto_gutter = true, .portal_root = true,
+            .bg_tok = IG_TOK_NONE,
+            .role = IG_A11Y_ROLE_NONE, .a11y_label = "Stonebreak Labs") {
             app->root_box = ig_builder_parent(ctx);
             ig_node_on_layout(ctx, app->root_box, sb_on_root_layout, app);
             ig_node_on(ctx, app->root_box, IG_EV_POINTER_MOVE, true, sb_on_pointer_move, app);
             ig_node_on(ctx, app->root_box, IG_EV_POINTER_LEAVE, true, sb_on_pointer_leave, app);
-            ig_node_on(ctx, app->root_box, IG_EV_KEY_DOWN, false, sb_on_root_keydown, app);
 
-            /* 1. Full-Viewport Real-Time 3D SDF Raymarcher Canvas (edge-to-edge behind UI, draggable 360-deg orbit) */
-            app->canvas_node = SHADER_CANVAS(
-                .shader              = app->hero_shader,
-                .position            = IG_POS_ABSOLUTE,
-                .inset_left          = px(0.0f),
-                .inset_top           = px(0.0f),
-                .w                   = pct(100.0f),
-                .h                   = pct(100.0f),
-                .z_index             = 0,
-                .cursor              = IG_CURSOR_GRAB,
-                .animate_sig         = app->animate_sig.sig,
-                .on_frame            = sb_on_frame,
-                .on_frame_ud         = app,
-                .initial_params      = init_params,
-                .initial_param_count = IG_SHADER_MAX_PARAMS,
-                .decorative          = false,
-                .a11y_label          = "Interactive 3D Stonebreak monolith — drag to orbit, double-click to reset");
-            ig_node_on(ctx, app->canvas_node, IG_EV_POINTER_DOWN, false, sb_on_canvas_pointer_down, app);
-            ig_node_on(ctx, app->canvas_node, IG_EV_POINTER_MOVE, false, sb_on_canvas_pointer_move, app);
-            ig_node_on(ctx, app->canvas_node, IG_EV_POINTER_UP,   false, sb_on_canvas_pointer_up,   app);
-            ig_node_on(ctx, app->canvas_node, IG_EV_DBLCLICK,     false, sb_on_canvas_dblclick,     app);
+            /* 1. Full-Viewport Real-Time 3D SDF Raymarcher Stage (360-deg orbit + smooth scroll zoom + context menu) */
+            BOX(.pos = IG_POS_ABSOLUTE,
+                .inset = { .top = px(0.0f), .right = px(0.0f), .bottom = px(0.0f), .left = px(0.0f) },
+                .w = pct(100.0f), .h = pct(100.0f), .z_index = 0,
+                .bg_tok = IG_TOK_NONE,
+                .role = IG_A11Y_ROLE_GROUP, .a11y_label = "3D Monolith Stage",
+                .on_wheel_step = sb_on_canvas_wheel_step, .ud = app,
+                .menu_items = canvas_menu, .menu_count = canvas_menu_n) {
+                app->canvas_node = SHADER_CANVAS(
+                    .shader              = app->hero_shader,
+                    .position            = IG_POS_ABSOLUTE,
+                    .inset_left          = px(0.0f),
+                    .inset_top           = px(0.0f),
+                    .w                   = pct(100.0f),
+                    .h                   = pct(100.0f),
+                    .z_index             = 0,
+                    .cursor              = IG_CURSOR_GRAB,
+                    .animate_sig         = app->animate_sig.sig,
+                    .on_frame            = sb_on_frame,
+                    .on_frame_ud         = app,
+                    .initial_params      = init_params,
+                    .initial_param_count = IG_SHADER_MAX_PARAMS,
+                    .decorative          = false,
+                    .a11y_label          = "Interactive 3D Stonebreak monolith — drag to orbit, scroll to zoom, double-click to reset");
+                ig_node_on(ctx, app->canvas_node, IG_EV_POINTER_DOWN, false, sb_on_canvas_pointer_down, app);
+                ig_node_on(ctx, app->canvas_node, IG_EV_POINTER_MOVE, false, sb_on_canvas_pointer_move, app);
+                ig_node_on(ctx, app->canvas_node, IG_EV_POINTER_UP,   false, sb_on_canvas_pointer_up,   app);
+                ig_node_on(ctx, app->canvas_node, IG_EV_DBLCLICK,     false, sb_on_canvas_dblclick,     app);
+            }
 
             /* 2. Floating Top Bar */
             sb_mount_topbar(ctx, app, topbar_bg_sig, tips);
 
             /* Flexible spacer so the full-bleed 3D monument owns the center of the viewport */
-            BOX(.layout = { .w = pct(100.0f), .min_h = rem(8.0f) },
-                .style  = { .bg_tok = IG_TOK_NONE }) {
-                ig_node_set_pointer_events(ctx, ig_builder_parent(ctx), IG_PE_NONE);
-            }
+            BOX(.w = pct(100.0f), .min_h = rem(8.0f),
+                .bg_tok = IG_TOK_NONE, .pointer_events = IG_PE_NONE) {}
 
             /* 3. Bottom Frosted Obsidian Hero Dock */
             sb_mount_hero_dock(ctx, app, dock_bg_sig, quote_bg_sig);
 
-            /* 4. Portal-Root-Contained Frosted Glass Right Side Drawer (Live Shader Viewer & Compiler) */
+            /* 4. Portal-Root-Contained Frosted Glass Right Side Drawer (Live Shader Studio) */
             {
                 ig_node_t drawer_host = SHOW(app->shader_open_sig.sig, sb_mount_shader_drawer, NULL, app);
                 if (!ig_node_is_null(drawer_host)) {

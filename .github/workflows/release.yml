@@ -14,7 +14,7 @@ on:
         description: "Optional stonebreak-labs/igni git ref (branch, tag, or SHA) for dry runs"
         type: string
         required: false
-        default: "v0.4.0"
+        default: "v0.5.0"
 
 permissions:
   contents: write
@@ -25,9 +25,12 @@ concurrency:
   group: "release-and-pages"
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 env:
-  # Pinned to stonebreak-labs/igni release tag (flip to v0.5.0 once stonebreak-labs/igni v0.5.0 is tagged & pushed)
-  IGNI_REF: v0.4.0
+  IGNI_REF: v0.5.0
   WASM_MAX_BYTES: 430080 # 420 KiB budget for site/stonebreak.wasm
 
 jobs:
@@ -40,10 +43,10 @@ jobs:
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
     steps:
       - name: Checkout stonebreak.dev
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout stonebreak-labs/igni (${{ inputs.igni_ref || env.IGNI_REF }})
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: stonebreak-labs/igni
           ref: ${{ inputs.igni_ref || env.IGNI_REF }}
@@ -52,19 +55,19 @@ jobs:
       - name: Resolve release metadata
         id: meta
         run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             VER="${GITHUB_REF_NAME}"
             IS_TAG="true"
-            if [[ "${VER}" == *-* ]]; then
-              IS_PRE="true"
-            else
-              IS_PRE="false"
-            fi
+            case "${VER}" in
+              *-*) IS_PRE="true" ;;
+              *)   IS_PRE="false" ;;
+            esac
           else
             VER="dev-$(git rev-parse --short HEAD)"
             IS_TAG="false"
             IS_PRE="false"
           fi
+          echo "Resolved release metadata: version=${VER} is_tag=${IS_TAG} is_prerelease=${IS_PRE}"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "is_tag=${IS_TAG}" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
@@ -73,20 +76,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang lld binaryen glslc musl-tools brotli gzip
+            build-essential clang lld binaryen glslc spirv-tools musl-tools brotli gzip
 
-      - name: Build Igni wasm32 objects & static musl CLI
+      - name: Build Igni v0.5.0 wasm32 objects & static musl CLI
         run: |
-          WASM_EXTRA=""
-          if grep -q "libigni_wasm_os.a" igni/Makefile; then
-            WASM_EXTRA="build/wasm/libigni_wasm_os.a build/wasm/libigni_wasm_pic.a"
-          fi
-          make -C igni -j$(nproc) WASM_LD=wasm-ld \
-            bin/musl/igni \
-            build/wasm/wasm_libc.o \
-            build/wasm/wasm_core_unity.o \
-            build/wasm/wasm_backend.o \
-            ${WASM_EXTRA}
+          make -C igni -j$(nproc) WASM_LD=wasm-ld musl-tools wasm-sdk-objs
 
       - name: Build & verify freestanding WASM site bundle
         run: |
@@ -122,14 +116,14 @@ jobs:
           ls -lh dist/out
 
       - name: Upload web bundle release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-web
           path: dist/out/*
           retention-days: 14
 
       - name: Upload GitHub Pages site/ artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: "site"
 
@@ -146,10 +140,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout stonebreak.dev
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout stonebreak-labs/igni (${{ inputs.igni_ref || env.IGNI_REF }})
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: stonebreak-labs/igni
           ref: ${{ inputs.igni_ref || env.IGNI_REF }}
@@ -158,18 +152,19 @@ jobs:
       - name: Resolve version tag
         id: meta
         run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             VER="${GITHUB_REF_NAME}"
           else
             VER="dev-$(git rev-parse --short HEAD)"
           fi
+          echo "Resolved version tag: version=${VER}"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
 
       - name: Install native Linux & Vulkan (lavapipe) toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang lld pkg-config glslc \
+            build-essential clang lld pkg-config glslc spirv-tools \
             libwayland-dev libwayland-bin wayland-protocols \
             libvulkan-dev libxkbcommon-dev \
             libfreetype-dev libharfbuzz-dev libfontconfig-dev libpng-dev \
@@ -183,9 +178,7 @@ jobs:
           make -C igni -j$(nproc) \
             CC=clang \
             OPT="-Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables" \
-            build/libigni_core.a \
-            build/libigni_native.a \
-            bin/igni
+            dev
 
           make -j$(nproc) IGNI_DIR=igni \
             CC=clang \
@@ -204,7 +197,7 @@ jobs:
           ls -lh "${OUT_BIN}"
 
       - name: Upload ${{ matrix.arch }} release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.arch }}
           path: dist/out/*
@@ -224,11 +217,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Setup GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   publish-release:
     name: Publish GitHub Release
@@ -242,7 +235,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download web & Linux release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: release-*
           merge-multiple: true
@@ -265,7 +258,7 @@ jobs:
           DL_BASE="https://github.com/${REPO}/releases/download/${TAG}"
 
           cat > release_notes.md <<EOF
-          **Stonebreak Labs (`stonebreak.dev`)** — pure ISO C11 on [Igni](https://igni.stonebreak.dev/) with a real-time 3D raymarched SDF hero, live shader studio, and zero JS frameworks.
+          **Stonebreak Labs (`stonebreak.dev`)** — pure ISO C11 on [Igni v0.5.0](https://igni.stonebreak.dev/) with a real-time 3D raymarched SDF hero, live shader studio, and zero JS frameworks.
 
           ### Live Site (GitHub Pages)
           - **[${SITE_URL}/](${SITE_URL}/)**
@@ -288,12 +281,12 @@ jobs:
           EOF
 
           AUTO_NOTES="$(gh api "repos/${REPO}/releases/generate-notes" -f tag_name="${TAG}" --jq '.body' 2>/dev/null || true)"
-          if [[ -n "${AUTO_NOTES}" ]]; then
+          if [ -n "${AUTO_NOTES}" ]; then
             printf '\n---\n\n%s\n' "${AUTO_NOTES}" >> release_notes.md
           fi
 
           PRE_FLAG=""
-          if [[ "${IS_PRE}" == "true" ]]; then
+          if [ "${IS_PRE}" = "true" ]; then
             PRE_FLAG="--prerelease"
           fi
           if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then

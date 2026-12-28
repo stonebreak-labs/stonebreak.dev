@@ -12,6 +12,8 @@
 typedef struct {
     sb_app_t app;
     uint32_t reloads;
+    bool     mounted;
+    char     pending_route[64];
 } sb_mod_state_t;
 
 static void sb_mod_init(ig_ctx_t *ctx, void *st_raw) {
@@ -25,21 +27,34 @@ static void sb_mod_reload(ig_ctx_t *ctx, void *st_raw, uint32_t gen) {
     sb_mod_state_t *s = (sb_mod_state_t *)st_raw;
     if (!s) return;
     s->reloads = gen;
+    s->mounted = false;
 }
 
 static void sb_mod_mount(ig_ctx_t *ctx, ig_node_t root, void *st_raw) {
     sb_mod_state_t *s = (sb_mod_state_t *)st_raw;
     if (!s) return;
     ig_win_t win = ig_node_window(ctx, root);
-    /* Start settled on hot-reloads > 0 so visual tweaks appear immediately without waiting 4s */
-    s->app.start_settled = (s->reloads > 0u);
+    /* Start settled in Workbench so visual & layout edits are visible immediately (press R to replay intro) */
+    s->app.start_settled = true;
     sb_app_mount_into(ctx, win, root, &s->app);
+    s->mounted = true;
+    if (s->pending_route[0] != '\0') {
+        sb_apply_route(ctx, &s->app, s->pending_route);
+        s->pending_route[0] = '\0';
+    }
 }
 
 static void sb_mod_on_route(ig_ctx_t *ctx, const char *hash, void *st_raw) {
     sb_mod_state_t *s = (sb_mod_state_t *)st_raw;
     if (!s || !hash) return;
-    sb_apply_route(ctx, &s->app, hash);
+    if (s->mounted) {
+        sb_apply_route(ctx, &s->app, hash);
+    } else {
+        size_t n = strlen(hash);
+        if (n >= sizeof(s->pending_route)) n = sizeof(s->pending_route) - 1u;
+        memcpy(s->pending_route, hash, n);
+        s->pending_route[n] = '\0';
+    }
 }
 
 static const ig_workbench_module_t k_stonebreak_mod = {

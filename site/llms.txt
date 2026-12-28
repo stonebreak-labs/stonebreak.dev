@@ -13,11 +13,10 @@ Stonebreak Labs is an independent systems and graphics software lab exploring ha
 
 ## Flagship Projects
 
-- **[Igni (`libigni`)](https://igni.stonebreak.dev/):** Pure ISO C11 Data-Oriented Retained UI Framework with SolidJS-inspired fine-grained signals, owned Flexbox/Grid layout, OLED-calibrated typography, and 4× MSAA Vulkan + WebGPU/WebGL2 rendering. One pure `.c` codebase compiles to native Linux Wayland+Vulkan and freestanding WebAssembly (`clang --target=wasm32 -nostdlib`).
+- **[Igni (`libigni`) v0.5.0](https://igni.stonebreak.dev/):** Pure ISO C11 Data-Oriented Retained UI Framework with SolidJS-inspired fine-grained signals & keyed list stores, 66 retained components, 70 built-in vector icons, owned Flexbox/Grid layout, auto LCD/OLED 4-phase CIE L* typography, and 4× MSAA Vulkan + WebGPU/WebGL2 rendering. One pure `.c` codebase compiles to native Linux Wayland+Vulkan and freestanding WebAssembly (`clang --target=wasm32 -nostdlib`).
   - [Igni `llms.txt`](https://igni.stonebreak.dev/llms.txt): Concise architecture, docs, and skills overview for Igni.
-  - [Igni ARD v1.0 Manifest (`/.well-known/ard.json`)](https://igni.stonebreak.dev/.well-known/ard.json): Machine-readable Agentic Resource Discovery catalog for official Igni agent skills.
   - [Igni on GitHub (MIT)](https://github.com/stonebreak-labs/igni): Source code, native releases, and C11 SDK.
-- **[stonebreak.dev](https://stonebreak.dev/):** Dogfooded pure ISO C11 homepage built directly on Igni with zero JS frameworks, zero bundlers, and zero video files — featuring a real-time single-source 3D SDF raymarcher (Vulkan SPIR-V, WebGPU WGSL, and WebGL2 GLSL ES 3.00) and an interactive Live Shader Studio.
+- **[stonebreak.dev](https://stonebreak.dev/):** Dogfooded pure ISO C11 homepage built directly on Igni `v0.5.0` with zero JS frameworks, zero bundlers, and zero video files — featuring a real-time single-source 3D SDF raymarcher (Vulkan SPIR-V, WebGPU WGSL, and WebGL2 GLSL ES 3.00), 360° click-drag orbit & smooth scroll zoom, single-source `ig_keymap_t` shortcuts & context menu, Dark/Light theme switching, and an interactive Live Shader Studio.
   - [stonebreak.dev on GitHub (MIT)](https://github.com/stonebreak-labs/stonebreak.dev): Full pure-C11 source and single-source GLSL 450 hero shader.
 
 ## Links & Contact

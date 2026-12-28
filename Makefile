@@ -26,14 +26,17 @@ NATIVE_LIB    := $(IGNI_DIR)/build/libigni_native.a
 
 NATIVE_CFLAGS := $(STRICT_C11) $(OPT) -fPIC $(IGNI_INC) $(WL_CFLAGS)
 
-WASM_CFLAGS   := --target=wasm32 -std=c11 -Oz -ffunction-sections -fdata-sections -flto \
+WASM_CFLAGS   := --target=wasm32 -std=c11 -Oz -mbulk-memory -msimd128 \
+                 -ffunction-sections -fdata-sections -flto \
                  -fmerge-all-constants -nostdlib -fno-builtin -ffreestanding \
                  -Wall -Wextra -Werror -Wshadow -Wstrict-prototypes \
                  -I$(IGNI_DIR)/src/backends/wasm/wasm_libc $(IGNI_INC)
 WASM_LDFLAGS  := --no-entry --allow-undefined --gc-sections --strip-all \
                  --compress-relocations --merge-data-segments -O2 --lto-O2
-WASM_OPT_FLAGS := -Oz --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int \
-                  --enable-mutable-globals --enable-multivalue --enable-reference-types
+WASM_OPT_FLAGS := -Oz --converge --low-memory-unused --enable-bulk-memory \
+                  --enable-sign-ext --enable-nontrapping-float-to-int \
+                  --enable-mutable-globals --enable-multivalue \
+                  --enable-reference-types --enable-simd
 
 WASM_OBJS     := $(IGNI_DIR)/build/wasm/wasm_libc.o \
                  $(IGNI_DIR)/build/wasm/wasm_core_unity.o \
@@ -49,7 +52,7 @@ WASM_OUT      := $(SITE_DIR)/stonebreak.wasm
 HERO_HDR      := $(SHADER_OUT)/stonebreak_hero.h
 
 SHADERS_SRC   := shaders/stonebreak_hero.frag
-C_HDRS        := src/stonebreak_shader.h src/stonebreak_scene.h
+C_HDRS        := src/stonebreak_shader.h src/stonebreak_views.h src/stonebreak_scene.h
 
 .PHONY: all native mod wasm site-assets lint verify audit doctor verify-parity check clean workbench
 
@@ -73,13 +76,9 @@ $(MOD_SO): src/stonebreak_mod.c $(C_HDRS) $(HERO_HDR) | $(BUILD_DIR)
 
 wasm: $(WASM_OUT) site-assets
 
-$(WASM_OUT): src/main.c $(C_HDRS) $(HERO_HDR) $(WASM_OBJS) $(WASM_LIBS) | $(BUILD_DIR) $(SITE_DIR)
+$(WASM_OUT): src/main.c $(C_HDRS) $(HERO_HDR) $(WASM_OBJS) | $(BUILD_DIR) $(SITE_DIR)
 	@test -n "$(WASM_LD)" || { echo "ERROR: wasm-ld / rust-lld not found"; exit 1; }
-	$(CLANG) $(WASM_CFLAGS) -c src/main.c -o $(BUILD_DIR)/stonebreak_wasm.o
-	$(WASM_LD) $(WASM_LDFLAGS) \
-		-z stack-size=1048576 --initial-memory=25165824 --max-memory=67108864 \
-		$(WASM_OBJS) $(BUILD_DIR)/stonebreak_wasm.o $(WASM_LIBS) -o $@
-	@if command -v wasm-opt >/dev/null 2>&1; then wasm-opt $(WASM_OPT_FLAGS) "$@" -o "$@.opt" && mv "$@.opt" "$@"; fi
+	WASM_LD="$(WASM_LD)" $(IGNI) build src/main.c --wasm --release -I $(BUILD_DIR) --out $@ --force
 	@ls -lh $@
 
 site-assets: | $(SITE_DIR)
@@ -93,7 +92,7 @@ site-assets: | $(SITE_DIR)
 	@touch $(SITE_DIR)/.nojekyll
 
 lint:
-	$(IGNI) lint --strict-hygiene --json src/main.c src/stonebreak_scene.h src/stonebreak_shader.h src/stonebreak_mod.c
+	$(IGNI) lint --strict-hygiene --json src/main.c src/stonebreak_scene.h src/stonebreak_views.h src/stonebreak_shader.h src/stonebreak_mod.c
 	$(IGNI) shader check --json $(SHADERS_SRC)
 
 verify: native
