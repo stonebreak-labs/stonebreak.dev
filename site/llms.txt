@@ -2,7 +2,7 @@
 
 > Hardware gets better every year, so why does software keep getting more bloated?
 
-Stonebreak Labs is an independent systems and graphics software lab exploring handmade, AI-native software — collapsing the stack back to the machine with fast builds and strict build-time guarantees across performance, layout, accessibility, and correctness.
+Modern software assumes you must trade machine speed for developer ergonomics. Stonebreak is an independent lab exploring the opposite: bare-metal C11 and direct GPU control, shaped by AI-native workflows and verified at build time.
 
 ## Engineering Philosophy
 

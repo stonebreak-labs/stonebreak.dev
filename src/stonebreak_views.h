@@ -352,7 +352,7 @@ static void sb_mount_hero_dock(ig_ctx_t *ctx, sb_app_t *app,
                         }
                     }
 
-                    TEXT("An independent lab exploring handmade, AI-native systems software \xe2\x80\x94 collapsing the stack back to the machine with fast builds and strict build-time guarantees across performance, layout, accessibility, and correctness.",
+                    TEXT("Modern software assumes you must trade machine speed for developer ergonomics. Stonebreak is an independent lab exploring the opposite: bare-metal C11 and direct GPU control, shaped by AI-native workflows and verified at build time.",
                          .role = IG_TYPE_BODY, .fg_tok = IG_TOK_FG_SECONDARY,
                          .wrap = true, .selectable = true);
 
